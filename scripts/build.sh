@@ -30,4 +30,5 @@ mkdir -p dist
 zip -r -q "$OUT" "${FILES[@]}" -x '*.DS_Store'
 
 echo "built $OUT ($(du -h "$OUT" | cut -f1))"
-unzip -l "$OUT" | tail -n +4 | head -n -2
+# 列目录只是给人看的，没有 unzip 的环境不该让构建失败
+command -v unzip >/dev/null && unzip -l "$OUT" | tail -n +4 | head -n -2 || true

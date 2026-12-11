@@ -10,7 +10,7 @@
 ### 新增
 - **工具栏弹窗**（`popup.html`）：随时查看 UA 伪装是否开启，并一键恢复桌面环境。
 - **扩展图标**（16/32/48/128），可用 `scripts/make-icons.py` 重新生成。
-- **测试套件**：`node --test 'tests/*.test.cjs'`，38 项，无第三方依赖。
+- **测试套件**：`node --test tests/*.test.cjs`，38 项，无第三方依赖。
   其中 `protocol.test.cjs` 的 14 项覆盖 TL/plt/RPC ID/错误码/consent 回退。
 - `scripts/build.sh` 产出可直接发布的 zip；GitHub Actions 在打 tag 时自动建 Release。
 - README 新增「先读这一段」：成功率、风控风险、以及「可能根本不需要这个扩展」的说明。

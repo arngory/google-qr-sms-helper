@@ -182,7 +182,7 @@ google-qr-sms-helper/
 ### Local development
 
 ```bash
-node --test 'tests/*.test.cjs'
+node --test tests/*.test.cjs
 ```
 
 ```bash
