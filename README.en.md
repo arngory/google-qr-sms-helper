@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Manifest-V3-1a73e8?style=flat-square&logo=googlechrome&logoColor=white" alt="Manifest V3" />
-  <img src="https://img.shields.io/badge/Version-1.2.5-34a853?style=flat-square" alt="Version 1.2.5" />
+  <img src="https://img.shields.io/badge/Version-1.2.6-34a853?style=flat-square" alt="Version 1.2.6" />
   <img src="https://img.shields.io/badge/License-MIT-fbbc04?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/badge/Platform-Chrome%20%7C%20Edge%20%7C%20Brave-ea4335?style=flat-square" alt="Platform" />
 </p>
@@ -40,7 +40,7 @@ This extension **does not bypass verification itself**. It only asks Google to s
 ## 📦 1. Installation
 
 ### Option 1: Download the release archive (recommended)
-1. Go to the **[Releases page](https://github.com/arngory/google-qr-sms-helper/releases/latest)**, download `google-qr-sms-helper-v1.2.5.zip`, and extract it to a local folder.
+1. Go to the **[Releases page](https://github.com/arngory/google-qr-sms-helper/releases/latest)**, download `google-qr-sms-helper-v1.2.6.zip`, and extract it to a local folder.
 2. Open Chrome / Edge / Brave and go to `chrome://extensions/`.
 3. Turn on **Developer mode** (top-right).
 4. Click **Load unpacked** (top-left) and select the folder you extracted.
@@ -279,7 +279,7 @@ v1.2.0 merges community pull requests that were **opened upstream but never merg
 | [#94](https://github.com/havenicec/google-qr-sms-helper/pull/94) | Read TL from the page URL, dynamic RPC ID, separate `plt`/`TL`, `f.sid`/`bl`, error-code semantics, manual jump and copyable diagnostics |
 
 This fork additionally adds extension icons and a toolbar popup, the guided run, UI translations
-(English by default, Chinese available), 66 tests, a build script and a release workflow, plus the
+(English by default, Chinese available), 70 tests, a build script and a release workflow, plus the
 risk notice above.
 
 **Hardening in v1.2.1:**

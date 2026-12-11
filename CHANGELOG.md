@@ -2,6 +2,23 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.2.6] - 2026-12-11
+
+### 修复
+- **「手动拼接并跳转」此前不会打开 UA 伪装**。`/uplevelingstep/selection` 只对移动端 UA 返回方式选择页，
+  桌面端 UA 会被直接重定向回二维码页 —— 所以单独点这个按钮看上去「什么都没发生」。
+  现在跳转前先打开伪装，再导航。顺序由 `tests/manual-jump.test.cjs` 固定。
+- **二维码页一进去就显示手动跳转按钮**，不再要求先失败一次。Linux 版 Chrome 通常没有
+  `BarcodeDetector`，整条 RPC 路线依赖链接出现在页面 HTML 里；而手动路线只需要 `continue` 参数。
+- **引导流程中 RPC 失败后自动走手动路线**（每个标签页只自动跳一次，被弹回二维码页时不会打转）。
+
+### 新增
+- 二维码页进入时记录 `qr-page-info`：页面 URL 上的 TL 长度、`continue` 指向哪里、内层 TL 长度、
+  最终要回到哪个站点、是否有 `idv_xdevice`、本浏览器有没有 `BarcodeDetector`、以及手动跳转的目标。
+  **只记形状不记值** —— TL 本身是可用的凭据。
+- `tests/manual-jump.test.cjs`：用实测到的 Antigravity / Gemini Code Assist 登录链接
+  （外层 `TL=` 为空、可用的 TL 在 `continue` 里）验证跳转目标与顺序。总计 70 项测试。
+
 ## [1.2.5] - 2026-12-11
 
 真实报告里 Cloud Shell 框架的控件清单是一个**正常工作的终端**：Open Editor、Web Preview、

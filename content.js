@@ -221,6 +221,36 @@
 
   let lastError = "";
   let started = false;
+  let runArmed = false;
+
+  // Shapes, not values: lengths and hosts say what step 2 has to work with, and a TL or a
+  // continue target pasted into an issue would be a live credential.
+  function describeQrPage() {
+    const params = new URLSearchParams(location.search);
+    const info = {
+      path: location.pathname,
+      tlOnPageUrl: tlFromPageUrl().length,
+      flowName: params.get("flowName") || "",
+      idvXdevice: params.has("idv_xdevice"),
+      barcodeDetector: typeof BarcodeDetector === "function",
+      continueTo: null,
+      manualTarget: ""
+    };
+    try {
+      const u = new URL(params.get("continue") || "");
+      const inner = new URLSearchParams(u.search);
+      let innerHost = "";
+      try { innerHost = new URL(inner.get("continue") || "").hostname; } catch (e) {}
+      info.continueTo = {
+        host: u.hostname,
+        path: u.pathname,
+        tl: (inner.get("TL") || "").length,
+        thenTo: innerHost
+      };
+    } catch (e) {}
+    try { const m = new URL(buildTargetUrl()); info.manualTarget = m.hostname + m.pathname; } catch (e) {}
+    return info;
+  }
 
   if (isCloudConsole) {
     statusEl.textContent = t("panelConsoleIntro");
@@ -232,10 +262,11 @@
     statusEl.textContent = tl ? t("statusQrWithTl", [tl.slice(0, 12)]) : t("statusQrNoTl");
     btn.textContent = t("btnDowngrade");
     btn.onclick = runDowngrade;
-    manualBtn.onclick = () => {
-      statusEl.textContent = t("statusManualJumping");
-      location.replace(buildTargetUrl());
-    };
+    manualBtn.onclick = () => manualJump("button");
+    // On Linux Chrome BarcodeDetector is usually missing, so the whole RPC route depends on the
+    // link being in the page HTML. The manual jump needs only the continue parameter, so it is
+    // offered from the start rather than only after a failure.
+    manualBtn.style.display = "inline-block";
     copyBtn.style.display = "inline-block";
   }
 
@@ -246,12 +277,16 @@
       if (D) D.setEnabled(Boolean(state.diagEnabled));
       if (state.spoofEnabled) restoreBtn.style.display = "block";
       const armed = state.flow && state.flow.armed;
-      dlog("page-ready", { page: D && D.page(), armed: Boolean(armed) });
+      runArmed = Boolean(armed);
+      dlog("page-ready", { page: D && D.page(), armed: runArmed });
       if (isCloudConsole) {
         report("console_open");
         if (armed) runCloudShellStep();
       } else if (isQrPage) {
         report("qr_page");
+        // Everything step 2 depends on, in one event: where the TL is, where the continue points,
+        // and whether this browser can decode a QR at all. No values, only shapes.
+        dlog("qr-page-info", describeQrPage());
         if (armed) waitForQrThenDowngrade();
       }
     }).catch(() => {});
@@ -707,12 +742,41 @@
     return url;
   }
 
+  // Google serves /uplevelingstep/selection only to a mobile user agent; from a desktop UA it
+  // redirects straight back to the QR page. v1.2.5 enabled the spoof inside the RPC path only, so
+  // a manual jump made on its own looked like it did nothing at all.
+  async function manualJump(source) {
+    statusEl.textContent = t("statusManualJumping");
+    if (hasRuntime) {
+      await sendToBackground({ action: "setSpoof", enabled: true }).catch(() => {});
+      restoreBtn.style.display = "block";
+    }
+    let target = "";
+    try { const u = new URL(buildTargetUrl()); target = u.hostname + u.pathname; } catch (e) {}
+    dlog("manual-jump", { source, target });
+    // One automatic jump per tab: if Google bounces back to the QR page, a second one would just
+    // bounce again, and the user should see that rather than watch a loop.
+    try { sessionStorage.setItem("gqshAutoJumped", "1"); } catch (e) {}
+    location.replace(buildTargetUrl());
+  }
+
+  function autoJumpIfArmed() {
+    let already = false;
+    try { already = sessionStorage.getItem("gqshAutoJumped") === "1"; } catch (e) {}
+    if (already || !runArmed) return false;
+    manualJump("auto");
+    return true;
+  }
+
   function showDiagnostics(detail) {
     lastError = detail;
     copyBtn.style.display = "inline-block";
     manualBtn.style.display = "inline-block";
     btn.disabled = false;
     btn.textContent = t("btnRetryDowngrade");
+    // In a guided run, fall back to the route that needs only the continue parameter — on a
+    // browser without BarcodeDetector that is often the only route there is.
+    if (runArmed) setTimeout(() => { autoJumpIfArmed(); }, 2500);
   }
 
   async function runDowngrade() {
