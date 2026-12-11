@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Manifest-V3-1a73e8?style=flat-square&logo=googlechrome&logoColor=white" alt="Manifest V3" />
-  <img src="https://img.shields.io/badge/Version-1.2.3-34a853?style=flat-square" alt="Version 1.2.3" />
+  <img src="https://img.shields.io/badge/Version-1.2.4-34a853?style=flat-square" alt="Version 1.2.4" />
   <img src="https://img.shields.io/badge/License-MIT-fbbc04?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/badge/Platform-Chrome%20%7C%20Edge%20%7C%20Brave-ea4335?style=flat-square" alt="Platform" />
 </p>
@@ -40,7 +40,7 @@ This extension **does not bypass verification itself**. It only asks Google to s
 ## 📦 1. Installation
 
 ### Option 1: Download the release archive (recommended)
-1. Go to the **[Releases page](https://github.com/arngory/google-qr-sms-helper/releases/latest)**, download `google-qr-sms-helper-v1.2.3.zip`, and extract it to a local folder.
+1. Go to the **[Releases page](https://github.com/arngory/google-qr-sms-helper/releases/latest)**, download `google-qr-sms-helper-v1.2.4.zip`, and extract it to a local folder.
 2. Open Chrome / Edge / Brave and go to `chrome://extensions/`.
 3. Turn on **Developer mode** (top-right).
 4. Click **Load unpacked** (top-left) and select the folder you extracted.
@@ -138,6 +138,19 @@ the in-page panel's **"Copy error details"** gives the same thing. The report co
 `title` / `data-*` / text of **every clickable control on the page** at the moment of failure, which is enough
 to write the correct selector. It is redacted in-page before it leaves the tab (emails, tokens and long digit
 runs replaced, URLs reduced to their path).
+
+### Q0.2: Why Cloud Shell at all — can I trigger Verify myself?
+Yes. Cloud Shell is only a **trigger**, not the point of the extension. The real work happens on the QR page:
+land on `accounts.google.com/...qrcode?...continue=.../uplevelingstep/...` by any route and the panel appears
+and takes over, regardless of how you got there.
+
+Cloud Shell is the default because the verification it triggers carries a clean `continue` of
+`https://accounts.google.com/uplevelingstep/selection?TL=...` (see Q4). Verifications triggered elsewhere often
+carry a `continue` that points back where you came from, so the downgrade bounces you to the QR code again.
+
+The easiest manual trigger is to open **https://shell.cloud.google.com/?show=terminal** directly — that is what
+the panel's "Open Cloud Shell in its own tab" button does — and click Verify there. On that page the prompt is
+an ordinary document rather than a cross-origin frame, so the extension can also click it for you.
 
 ### Q1: "验证页缺少 SNlM0e / Qzxixc / TL" (the verification page is missing these tokens)
 The most frequent upstream error ([#87](https://github.com/havenicec/google-qr-sms-helper/issues/87), [#91](https://github.com/havenicec/google-qr-sms-helper/issues/91), [#97](https://github.com/havenicec/google-qr-sms-helper/issues/97), [#101](https://github.com/havenicec/google-qr-sms-helper/issues/101)). v1.1.0 recognised only one page layout and broke whenever Google changed it. v1.2.0 resolves TL in this order:

@@ -14,6 +14,9 @@
   "btnOpenCloudShell": {
     "message": "1. 打开 Cloud Shell 并点击 Verify"
   },
+  "btnOpenShellTab": {
+    "message": "在独立标签页中打开 Cloud Shell"
+  },
   "btnRestoreDesktop": {
     "message": "恢复桌面环境"
   },
@@ -310,10 +313,10 @@
     "message": "已恢复原生桌面环境，请刷新页面后重试。"
   },
   "statusShellFrameBlocked": {
-    "message": "Verify 提示位于 Google 的 Cloud Shell 内嵌框架（shell.cloud.google.com）里，扩展目前读不到它。请自己点 Verify，或在扩展弹窗里授权该框架后重新开始引导流程。"
+    "message": "Verify 提示位于 Google 的 Cloud Shell 内嵌框架（shell.cloud.google.com）里，扩展目前读不到它。请自己点 Verify，或在弹窗里授权该框架，或用下面的「在独立标签页中打开 Cloud Shell」。"
   },
   "statusShellFrameWatching": {
-    "message": "Cloud Shell 框架正在加载，扩展已在其中等待 Verify 提示。如果一两分钟内没有反应，请自己点 Verify。"
+    "message": "Cloud Shell 框架正在加载，扩展已在其中等待 Verify 提示。Google 把它放在内嵌框架里，有时会卡住 —— 一分钟内没有反应就自己点 Verify，或者用下面的「在独立标签页中打开 Cloud Shell」，那里提示就是普通页面。"
   },
   "statusStage": {
     "message": "… $STAGE$",

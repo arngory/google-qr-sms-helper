@@ -169,6 +169,14 @@
   };
   panel.appendChild(restoreBtn);
 
+  // The embedded shell is a cross-origin frame inside the console; the same terminal opened as a
+  // page of its own is an ordinary document, which the extension can read without any of that.
+  const shellTabBtn = document.createElement("button");
+  shellTabBtn.style.cssText = "background:transparent;color:#e8f0fe;border:1px solid rgba(255,255,255,0.5);padding:6px 10px;border-radius:6px;cursor:pointer;font-size:12px;display:none;";
+  shellTabBtn.textContent = t("btnOpenShellTab");
+  shellTabBtn.onclick = () => { location.href = "https://shell.cloud.google.com/?show=terminal"; };
+  panel.appendChild(shellTabBtn);
+
   // When the RPC chain fails, usually because Google changed the endpoint again, the old
   // URL-building path is still worth a try.
   const manualBtn = document.createElement("button");
@@ -197,6 +205,7 @@
     statusEl.textContent = t("panelConsoleIntro");
     btn.textContent = t("btnOpenCloudShell");
     btn.onclick = runCloudShellStep;
+    shellTabBtn.style.display = "inline-block";
   } else if (isQrPage) {
     const tl = tlFromPageUrl();
     statusEl.textContent = tl ? t("statusQrWithTl", [tl.slice(0, 12)]) : t("statusQrNoTl");
@@ -247,11 +256,26 @@
     '[aria-label*="terminal" i]'
   ];
 
+  // Cloud Console paints a placeholder into the top bar before Angular hydrates the real control:
+  // class "pcc-deferred-button-placeholder", same aria-label, no click handler. A report from a
+  // real console caught exactly that — a click 2.4s in that went nowhere — so a placeholder is
+  // only ever clicked as a last resort, after waiting for the real button.
+  function classOf(el) {
+    const c = el && el.className;
+    if (!c) return "";
+    return String(c.baseVal !== undefined ? c.baseVal : c);
+  }
+
+  function isPlaceholder(el) {
+    return /placeholder/i.test(classOf(el));
+  }
+
   // Last resort, language independent: anything whose attributes mention cloud shell at all.
-  function shellByAttribute() {
+  function shellByAttribute(allowPlaceholder) {
     if (!D) return null;
     for (const el of D.deepQueryAll("button, [role=\"button\"], a")) {
       if (!el.attributes) continue;
+      if (!allowPlaceholder && isPlaceholder(el)) continue;
       for (const a of Array.from(el.attributes)) {
         const v = (a.value || "").toLowerCase().replace(/[\s_-]/g, "");
         if (v.includes("cloudshell") && D.isVisible(el)) return el;
@@ -260,20 +284,47 @@
     return null;
   }
 
-  function findShellButton() {
+  function findShellButton(allowPlaceholder) {
     for (const selector of SHELL_SELECTORS) {
-      const el = D ? D.deepQuery(selector) : document.querySelector(selector);
-      if (el && (!D || D.isVisible(el))) {
-        findShellButton.matchedBy = selector;
+      const all = D ? D.deepQueryAll(selector) : Array.from(document.querySelectorAll(selector));
+      for (const el of all) {
+        if (D && !D.isVisible(el)) continue;
+        if (!allowPlaceholder && isPlaceholder(el)) continue;
+        findShellButton.matchedBy = selector + (isPlaceholder(el) ? " (placeholder)" : "");
         return el;
       }
     }
-    const byAttr = shellByAttribute();
+    const byAttr = shellByAttribute(allowPlaceholder);
     if (byAttr) {
-      findShellButton.matchedBy = "attribute scan: cloudshell";
+      findShellButton.matchedBy = "attribute scan: cloudshell" + (isPlaceholder(byAttr) ? " (placeholder)" : "");
       return byAttr;
     }
     return null;
+  }
+
+  // Did the click actually do anything? Either the panel is in the page or its frame is.
+  function shellOpened() {
+    if (shellFrameSrc()) return true;
+    if (!D) return false;
+    return Boolean(D.deepQuery('[aria-label*="Cloud Shell" i][role="complementary"], cfc-panel[aria-label*="Cloud Shell" i]'));
+  }
+
+  // A click that lands before the handler is attached is swallowed silently. Rather than wait out
+  // three minutes on it, click again while nothing has opened — but never once it has, because
+  // the same button closes the panel again.
+  function retryShellClick(first) {
+    let tries = 0;
+    const timer = setInterval(() => {
+      if (shellOpened() || tries >= 2) { clearInterval(timer); return; }
+      tries += 1;
+      const again = findShellButton(false) || first;
+      dlog("shell-click-retry", {
+        attempt: tries,
+        matchedBy: findShellButton.matchedBy,
+        element: D && D.describeElement(again)
+      });
+      try { again.click(); } catch (e) {}
+    }, 8000);
   }
 
   async function runCloudShellStep() {
@@ -285,8 +336,17 @@
     dlog("shell-search-start", { selectors: SHELL_SELECTORS });
 
     const shell = await (D
-      ? D.waitFor(findShellButton, { timeout: SHELL_TIMEOUT_MS, every: 500 })
-      : Promise.resolve({ el: findShellButton(), waitedMs: 0 }));
+      ? D.waitFor(() => findShellButton(false), { timeout: SHELL_TIMEOUT_MS, every: 500 })
+      : Promise.resolve({ el: findShellButton(false), waitedMs: 0 }));
+
+    // Only after the full budget is a placeholder better than nothing.
+    if (!shell.el) {
+      const stub = findShellButton(true);
+      if (stub) {
+        dlog("shell-placeholder-only", { waitedMs: shell.waitedMs, element: D && D.describeElement(stub) });
+        shell.el = stub;
+      }
+    }
 
     if (!shell.el) {
       // This is the failure we cannot reproduce without an account, so capture the page here.
@@ -307,6 +367,7 @@
       element: D && D.describeElement(shell.el)
     });
     shell.el.click();
+    retryShellClick(shell.el);
     statusEl.textContent = t("statusTerminalClicked");
     report("await_verify");
 
@@ -405,15 +466,40 @@
       if (isQrPage) dlog("qr-page-in-frame", { page: D && D.page() });
       return;
     }
-    if (!isShellHost && !isCloudConsole) return;
-
     const armed = state.flow && state.flow.armed;
     dlog("frame-ready", { host: location.hostname, page: D && D.page(), armed: Boolean(armed) });
-    if (!armed) return;
+    // The console's own utility frames (bscframe, pangolin) never hold the prompt, and four
+    // agents each waiting three minutes in them would bury the report. Only the Cloud Shell
+    // frame is worth watching.
+    if (!isShellHost || !armed) return;
+
+    // Three minutes of silence is indistinguishable from a broken agent, so say what the frame
+    // holds while waiting: this is the inventory that will name the real Verify control.
+    let sec = 0;
+    const ticker = setInterval(() => {
+      sec += 10;
+      if (sec === 10 || sec === 45) {
+        dlog("frame-wait", {
+          host: location.hostname,
+          waitedMs: sec * 1000,
+          path: D && D.page() && D.page().path,
+          controls: D ? D.inventory().slice(0, 20) : [],
+          frames: D && D.frames()
+        });
+      } else if (sec === 90 || sec === 150) {
+        dlog("frame-wait", {
+          host: location.hostname,
+          waitedMs: sec * 1000,
+          controls: D ? D.inventory().length : 0,
+          frames: D && D.frames()
+        });
+      }
+    }, 10000);
 
     const verify = await (D
       ? D.waitFor(findVerifyButton, { timeout: VERIFY_TIMEOUT_MS, every: 1000 })
       : Promise.resolve({ el: findVerifyButton(), waitedMs: 0 }));
+    clearInterval(ticker);
 
     if (!verify.el) {
       dlog("verify-not-found", {

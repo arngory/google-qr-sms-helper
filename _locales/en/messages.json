@@ -14,6 +14,9 @@
   "btnOpenCloudShell": {
     "message": "1. Open Cloud Shell and click Verify"
   },
+  "btnOpenShellTab": {
+    "message": "Open Cloud Shell in its own tab"
+  },
   "btnRestoreDesktop": {
     "message": "Restore desktop environment"
   },
@@ -312,10 +315,10 @@
     "message": "Desktop environment restored. Reload the page before trying again."
   },
   "statusShellFrameBlocked": {
-    "message": "The Verify prompt is inside Google's Cloud Shell frame (shell.cloud.google.com), which this extension cannot read yet. Click Verify yourself, or grant access to that frame in the extension popup and start the run again."
+    "message": "The Verify prompt is inside Google's Cloud Shell frame (shell.cloud.google.com), which this extension cannot read yet. Click Verify yourself, grant access to that frame in the popup, or use “Open Cloud Shell in its own tab” below."
   },
   "statusShellFrameWatching": {
-    "message": "The Cloud Shell frame is loading; the extension is watching it for the Verify prompt. If nothing happens in a minute or two, click Verify yourself."
+    "message": "The Cloud Shell frame is loading and is being watched for the Verify prompt. Google renders it inside an embedded frame, which can stall — if nothing happens in a minute, click Verify yourself, or use “Open Cloud Shell in its own tab” below, where the prompt is an ordinary page."
   },
   "statusStage": {
     "message": "… $STAGE$",

@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Manifest-V3-1a73e8?style=flat-square&logo=googlechrome&logoColor=white" alt="Manifest V3" />
-  <img src="https://img.shields.io/badge/Version-1.2.3-34a853?style=flat-square" alt="Version 1.2.3" />
+  <img src="https://img.shields.io/badge/Version-1.2.4-34a853?style=flat-square" alt="Version 1.2.4" />
   <img src="https://img.shields.io/badge/License-MIT-fbbc04?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/badge/Platform-Chrome%20%7C%20Edge%20%7C%20Brave-ea4335?style=flat-square" alt="Platform" />
 </p>
@@ -40,7 +40,7 @@
 ## 📦 一、安装教程 (Installation)
 
 ### 方式 1：直接下载 Release 压缩包（推荐新手）
-1. 前往本仓库的 **[Releases 页面](https://github.com/arngory/google-qr-sms-helper/releases/latest)**，下载最新的 `google-qr-sms-helper-v1.2.3.zip` 并解压到本地文件夹。
+1. 前往本仓库的 **[Releases 页面](https://github.com/arngory/google-qr-sms-helper/releases/latest)**，下载最新的 `google-qr-sms-helper-v1.2.4.zip` 并解压到本地文件夹。
 2. 打开 Chrome / Edge / Brave 浏览器，在地址栏输入 `chrome://extensions/` 并回车。
 3. 打开页面右上角的 **「开发者模式 (Developer mode)」** 开关。
 4. 点击左上角的 **「加载已解压的扩展程序 (Load unpacked)」**，选中刚才解压出来的文件夹即可完成安装。
@@ -132,6 +132,19 @@ git clone https://github.com/arngory/google-qr-sms-helper.git
 **Diagnostics → Start recording**，复现一次，再点 **Copy report**，或者直接用面板上的
 **「复制错误详情」**。报告里有失败瞬间**页面上每个可点控件**的 `aria-label` / `title` / `data-*` / 文本，
 足以直接补出正确的选择器。报告在离开页面前已脱敏（邮箱、token、长数字被替换，URL 只留 path）。
+
+### Q0.2: 为什么非要用 Cloud Shell？我能不能自己触发 Verify？
+能。Cloud Shell 只是一个**触发器**，不是扩展的核心。扩展真正干活的地方是二维码页：
+只要你用任何方式落到 `accounts.google.com/...qrcode?...continue=.../uplevelingstep/...`，
+面板就会自动出现并接手降级，和你怎么走到那一步无关。
+
+之所以默认用 Cloud Shell，是因为它给出的 `continue` 参数是干净的
+`https://accounts.google.com/uplevelingstep/selection?TL=...`（见 Q4）——
+从别的入口触发的验证，`continue` 往往指回原处，降级后又被弹回二维码。
+
+最省事的手动触发：直接打开 **https://shell.cloud.google.com/?show=terminal**
+（面板上的「在独立标签页中打开 Cloud Shell」就是这个），在那里点 Verify。
+提示在独立页面里，不在内嵌框架里，扩展也能自己点。
 
 ### Q1: 报错「验证页缺少 SNlM0e / Qzxixc / TL」
 上游最高频的报错（[#87](https://github.com/havenicec/google-qr-sms-helper/issues/87)、[#91](https://github.com/havenicec/google-qr-sms-helper/issues/91)、[#97](https://github.com/havenicec/google-qr-sms-helper/issues/97)、[#101](https://github.com/havenicec/google-qr-sms-helper/issues/101)）。v1.1.0 只认一种页面写法，Google 改版后就抓瞎。v1.2.0 的取值顺序是：
