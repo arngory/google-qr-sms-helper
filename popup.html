@@ -1,28 +1,58 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html>
 <head>
   <meta charset="utf-8" />
-  <title>Google QR 自动降级短信助手</title>
+  <title>Google QR to SMS Helper</title>
   <style>
-    body { width: 268px; margin: 0; padding: 14px; box-sizing: border-box;
+    body { width: 300px; margin: 0; padding: 14px; box-sizing: border-box;
            font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px; color: #202124; }
-    h1 { font-size: 14px; margin: 0 0 10px; display: flex; align-items: center; gap: 6px; }
-    .state { display: flex; align-items: center; gap: 8px; padding: 9px 10px;
-             border-radius: 8px; background: #f1f3f4; line-height: 1.4; }
-    .dot { width: 9px; height: 9px; border-radius: 50%; background: #9aa0a6; flex: none; }
+    h1 { font-size: 14px; margin: 0 0 12px; }
+    h2 { font-size: 12px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .04em; color: #5f6368; }
+    section { margin-bottom: 16px; }
+    section:last-of-type { margin-bottom: 0; }
+    ol { margin: 0 0 10px; padding-left: 0; list-style: none; counter-reset: step; }
+    li { position: relative; padding: 3px 0 3px 24px; line-height: 1.4; color: #5f6368; counter-increment: step; }
+    li::before { content: counter(step); position: absolute; left: 0; top: 3px; width: 16px; height: 16px;
+                 border-radius: 50%; background: #e8eaed; color: #5f6368; font-size: 10px; font-weight: 700;
+                 display: flex; align-items: center; justify-content: center; }
+    li.current { color: #202124; font-weight: 600; }
+    li.current::before { background: #1a73e8; color: #fff; }
+    li.done { color: #188038; }
+    li.done::before { content: "✓"; background: #e6f4ea; color: #188038; }
+    .state { display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border-radius: 8px;
+             background: #f1f3f4; line-height: 1.45; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #9aa0a6; flex: none; margin-top: 4px; }
     .dot.on { background: #e8710a; }
     button { width: 100%; margin-top: 10px; padding: 8px 10px; border: none; border-radius: 6px;
              font-size: 13px; font-weight: 600; cursor: pointer; background: #1a73e8; color: #fff; }
+    button.secondary { background: #f1f3f4; color: #202124; }
     button[disabled] { background: #dadce0; color: #5f6368; cursor: default; }
-    p { margin: 10px 0 0; color: #5f6368; line-height: 1.5; }
-    a { color: #1a73e8; }
+    p.hint { margin: 8px 0 0; color: #5f6368; line-height: 1.5; font-size: 12px; }
   </style>
 </head>
 <body>
-  <h1>⚡ Google 验证降级助手 <span style="font-weight:400;color:#5f6368">v1.2.0</span></h1>
-  <div class="state"><span class="dot" id="dot"></span><span id="label">正在读取状态…</span></div>
-  <button id="toggle" disabled>…</button>
-  <p id="hint">开启时，发往 accounts.google.com 的请求会被改成 iPad Mini 的 User-Agent。验证完成后建议关闭。</p>
+  <h1 id="extName">⚡</h1>
+
+  <section>
+    <h2 id="flowHeading"></h2>
+    <ol>
+      <li id="step1"></li>
+      <li id="step2"></li>
+      <li id="step3"></li>
+      <li id="step4"></li>
+    </ol>
+    <div class="state"><span id="stageText"></span></div>
+    <button id="flowToggle" disabled></button>
+    <p class="hint" id="flowHint"></p>
+  </section>
+
+  <section>
+    <h2 id="spoofHeading">UA</h2>
+    <div class="state"><span class="dot" id="dot"></span><span id="label"></span></div>
+    <button id="spoofToggle" class="secondary" disabled></button>
+    <p class="hint" id="spoofHint"></p>
+  </section>
+
+  <script src="popup.js"></script>
 </body>
-<script src="popup.js"></script>
 </html>

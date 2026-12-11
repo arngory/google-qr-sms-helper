@@ -1,0 +1,269 @@
+{
+  "extName": {
+    "message": "Google QR to SMS Helper",
+    "description": "Extension name shown in the browser"
+  },
+  "extDesc": {
+    "message": "Turns Google's cross-device QR verification back into SMS verification. UA spoofing is off until you start a run, and can be switched off again at any time.",
+    "description": "Extension description"
+  },
+  "panelTitle": {
+    "message": "Google verification downgrade helper",
+    "description": "Title of the floating panel"
+  },
+  "panelConsoleIntro": {
+    "message": "Step 1: open Cloud Shell with the [>_] icon in the top-right corner, then click Verify. The button below does both.",
+    "description": "Panel text on Cloud Console"
+  },
+  "btnOpenCloudShell": {
+    "message": "1. Open Cloud Shell and click Verify"
+  },
+  "statusTerminalClicked": {
+    "message": "Terminal icon clicked, waiting for the Verify dialog…"
+  },
+  "statusVerifyClicked": {
+    "message": "Verify clicked."
+  },
+  "statusNoVerifyDialog": {
+    "message": "The terminal opened but no Verify dialog appeared — Google may not be asking for verification this time, or this account is already verified. Just use Cloud Shell."
+  },
+  "statusNoTerminalButton": {
+    "message": "Could not find the terminal button; please click the [>_] icon in the top-right corner yourself."
+  },
+  "statusQrWithTl": {
+    "message": "QR verification page detected, TL read from the URL ($TL$…).",
+    "placeholders": {
+      "tl": {
+        "content": "$1",
+        "example": "ADG-abc123"
+      }
+    }
+  },
+  "statusQrNoTl": {
+    "message": "QR verification page detected. The URL carries no TL parameter, so it will be taken from the page body."
+  },
+  "btnDowngrade": {
+    "message": "Downgrade to the SMS selection page"
+  },
+  "btnRetryDowngrade": {
+    "message": "Retry the downgrade"
+  },
+  "btnRestoreDesktop": {
+    "message": "Restore desktop environment"
+  },
+  "btnManualJump": {
+    "message": "Jump manually (skip the RPC)"
+  },
+  "btnCopyDiagnostics": {
+    "message": "Copy error details"
+  },
+  "btnCopied": {
+    "message": "Copied"
+  },
+  "statusRestored": {
+    "message": "Desktop environment restored. Reload the page before trying again."
+  },
+  "statusManualJumping": {
+    "message": "Jumping to the selection page…"
+  },
+  "statusDetecting": {
+    "message": "Detecting the QR code…"
+  },
+  "statusExpandInline": {
+    "message": "Expanding the g.co short link (in page)…"
+  },
+  "statusExpandBackground": {
+    "message": "Expanding the g.co short link (service worker)…"
+  },
+  "statusInjecting": {
+    "message": "QR code read, injecting [3,null,4]…"
+  },
+  "statusStage": {
+    "message": "… $STAGE$",
+    "placeholders": {
+      "stage": {
+        "content": "$1",
+        "example": "RPC YDtwf"
+      }
+    }
+  },
+  "statusNoFallbackState": {
+    "message": "The server did not grant the fallback state$CODE$. You can try jumping manually.",
+    "placeholders": {
+      "code": {
+        "content": "$1",
+        "example": " (status 9: ...)"
+      }
+    }
+  },
+  "statusNoFallbackCode": {
+    "message": " (status $CODE$: $MEANING$)",
+    "placeholders": {
+      "code": {
+        "content": "$1",
+        "example": "9"
+      },
+      "meaning": {
+        "content": "$2",
+        "example": "PLT is valid but ..."
+      }
+    }
+  },
+  "statusInjected": {
+    "message": "[3,null,4] injected (TL came from $SOURCE$). Opening the SMS verification page…",
+    "placeholders": {
+      "source": {
+        "content": "$1",
+        "example": "the TL parameter on the page URL"
+      }
+    }
+  },
+  "errNoQrFound": {
+    "message": "No Google verification QR code could be read on this page; make sure the QR image has finished loading.$REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1",
+        "example": " Native decoding failed: ..."
+      }
+    }
+  },
+  "errNativeDecodeFailed": {
+    "message": " Native decoding failed: $REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1",
+        "example": "NotSupportedError"
+      }
+    }
+  },
+  "errNoBarcodeDetector": {
+    "message": "this browser has no native BarcodeDetector (common on Chrome for Linux)"
+  },
+  "errShortLinkFailed": {
+    "message": "Could not expand the g.co short link: $DETAIL$",
+    "placeholders": {
+      "detail": {
+        "content": "$1",
+        "example": "in page ...; service worker ..."
+      }
+    }
+  },
+  "errShortLinkNotGoogle": {
+    "message": "The short link did not lead to a Google verification page (service worker returned $URL$)",
+    "placeholders": {
+      "url": {
+        "content": "$1",
+        "example": "https://..."
+      }
+    }
+  },
+  "errNoResponse": {
+    "message": "No response at all"
+  },
+  "errBackgroundFallback": {
+    "message": "$INLINE$; the service worker fallback failed too: $BACKGROUND$",
+    "placeholders": {
+      "inline": {
+        "content": "$1",
+        "example": "read the verification page: HTTP 403"
+      },
+      "background": {
+        "content": "$2",
+        "example": "Failed to fetch"
+      }
+    }
+  },
+  "popupSpoofHeading": {
+    "message": "Device spoofing"
+  },
+  "popupSpoofOn": {
+    "message": "UA spoofing is ON — accounts.google.com currently sees an iPad Mini"
+  },
+  "popupSpoofOff": {
+    "message": "UA spoofing is OFF — Google sees your real desktop browser"
+  },
+  "popupBtnSpoofOff": {
+    "message": "Restore desktop environment"
+  },
+  "popupBtnSpoofOn": {
+    "message": "Turn UA spoofing on manually"
+  },
+  "popupSpoofHint": {
+    "message": "While this is on, requests to accounts.google.com are sent with an iPad Mini User-Agent. Turn it off once you are verified."
+  },
+  "popupReadingState": {
+    "message": "Reading state…"
+  },
+  "popupStateFailed": {
+    "message": "Could not read state: $REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1",
+        "example": "no response"
+      }
+    }
+  },
+  "flowHeading": {
+    "message": "Guided run"
+  },
+  "flowBtnStart": {
+    "message": "Start guided run"
+  },
+  "flowBtnStop": {
+    "message": "Stop the guided run"
+  },
+  "flowHint": {
+    "message": "The guided run opens Cloud Console, brings up the Verify dialog and downgrades the QR page for you. It stops there: you enter the phone number and the code yourself."
+  },
+  "flowStep1": {
+    "message": "Open Cloud Console and trigger Verify"
+  },
+  "flowStep2": {
+    "message": "Downgrade the QR page to SMS"
+  },
+  "flowStep3": {
+    "message": "Choose Text message, enter your number and the code"
+  },
+  "flowStep4": {
+    "message": "Restore the desktop environment"
+  },
+  "stageIdle": {
+    "message": "Not started. Sign in to the Google account you want to verify first."
+  },
+  "stageConsoleOpen": {
+    "message": "Cloud Console is open; looking for the Cloud Shell button."
+  },
+  "stageAwaitVerify": {
+    "message": "Cloud Shell opened; waiting for the Verify dialog."
+  },
+  "stageNoVerify": {
+    "message": "No Verify dialog appeared. Google is not asking for verification in this tab."
+  },
+  "stageQrPage": {
+    "message": "QR verification page reached."
+  },
+  "stageDowngrading": {
+    "message": "Running the downgrade: $STAGE$",
+    "placeholders": {
+      "stage": {
+        "content": "$1",
+        "example": "RPC YDtwf"
+      }
+    }
+  },
+  "stageSelection": {
+    "message": "You are on the verification method page. Choose Text message, enter your phone number, then enter the 6-digit code. This part is yours to do."
+  },
+  "stageError": {
+    "message": "Stopped with an error: $REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1",
+        "example": "consent returned no UUID"
+      }
+    }
+  },
+  "stageWaiting": {
+    "message": "Waiting for the page…"
+  }
+}

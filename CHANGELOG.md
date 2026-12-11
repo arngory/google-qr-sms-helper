@@ -2,6 +2,29 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.2.1] - 2026-12-11
+
+### 新增
+- **引导流程**：扩展弹窗里点「开始引导流程」，自动打开 Cloud Console、唤出 Verify 弹窗、
+  在二维码页执行降级，并在**验证方式选择页自动停止** —— 手机号和 6 位验证码仍由你自己填写。
+- **流程状态显示**：弹窗用 4 步清单显示当前进度和下一步该做什么，
+  状态由各页面的 content script 上报，存放在 `chrome.storage.session`。
+- **界面多语言**（`_locales`）：默认英文，中文（zh_CN）随浏览器语言自动切换。
+- `tests/flow.test.cjs` 与新增的协议/安全测试，总计 50 项。
+
+### 安全
+- **移除两个用不到的权限**：代码里从未调用 `chrome.scripting`，请求头改写也只需要
+  `declarativeNetRequestWithHostAccess`。权限集从 4 个减到 2 个。
+- **相对路径不再被改写到 Google 主机**：此前页面文本里的
+  `https://evil.com/devicephoneverification/begin?…` 会被截出路径片段拼到 `accounts.google.com` 上，
+  使页面内容能够决定一个带 Cookie 的 Google 请求的查询参数。现在只有出现在链接起始位置
+  （前面是引号、空白或标签分隔符）的相对路径才被接受。
+- **CI 中的第三方 action 全部按 commit SHA 固定**：标签可以被移到别的代码上，SHA 不能。
+
+### 变更
+- 扩展名称与描述改为由 `_locales` 提供，界面文案不再硬编码。
+- 二维码页判定放宽到路径包含 `qrcode`；`/uplevelingstep/` 页面只上报状态，不注入任何 UI。
+
 ## [1.2.0] - 2026-12-11
 
 本版本是 [havenicec/google-qr-sms-helper](https://github.com/havenicec/google-qr-sms-helper) 的维护分支，
@@ -10,7 +33,7 @@
 ### 新增
 - **工具栏弹窗**（`popup.html`）：随时查看 UA 伪装是否开启，并一键恢复桌面环境。
 - **扩展图标**（16/32/48/128），可用 `scripts/make-icons.py` 重新生成。
-- **测试套件**：`node --test tests/*.test.cjs`，38 项，无第三方依赖。
+- **测试套件**：`node --test tests/*.test.cjs`，无第三方依赖。
   其中 `protocol.test.cjs` 的 14 项覆盖 TL/plt/RPC ID/错误码/consent 回退。
 - `scripts/build.sh` 产出可直接发布的 zip；GitHub Actions 在打 tag 时自动建 Release。
 - README 新增「先读这一段」：成功率、风控风险、以及「可能根本不需要这个扩展」的说明。

@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Manifest-V3-1a73e8?style=flat-square&logo=googlechrome&logoColor=white" alt="Manifest V3" />
-  <img src="https://img.shields.io/badge/Version-1.2.0-34a853?style=flat-square" alt="Version 1.2.0" />
+  <img src="https://img.shields.io/badge/Version-1.2.1-34a853?style=flat-square" alt="Version 1.2.1" />
   <img src="https://img.shields.io/badge/License-MIT-fbbc04?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/badge/Platform-Chrome%20%7C%20Edge%20%7C%20Brave-ea4335?style=flat-square" alt="Platform" />
 </p>
@@ -40,7 +40,7 @@
 ## 📦 一、安装教程 (Installation)
 
 ### 方式 1：直接下载 Release 压缩包（推荐新手）
-1. 前往本仓库的 **[Releases 页面](https://github.com/arngory/google-qr-sms-helper/releases/latest)**，下载最新的 `google-qr-sms-helper-v1.2.0.zip` 并解压到本地文件夹。
+1. 前往本仓库的 **[Releases 页面](https://github.com/arngory/google-qr-sms-helper/releases/latest)**，下载最新的 `google-qr-sms-helper-v1.2.1.zip` 并解压到本地文件夹。
 2. 打开 Chrome / Edge / Brave 浏览器，在地址栏输入 `chrome://extensions/` 并回车。
 3. 打开页面右上角的 **「开发者模式 (Developer mode)」** 开关。
 4. 点击左上角的 **「加载已解压的扩展程序 (Load unpacked)」**，选中刚才解压出来的文件夹即可完成安装。
@@ -51,6 +51,8 @@ git clone https://github.com/arngory/google-qr-sms-helper.git
 ```
 然后在 `chrome://extensions/` 中开启「开发者模式」，点击「加载已解压的扩展程序」并选择 `google-qr-sms-helper` 目录。
 
+> 界面语言跟随浏览器：默认英文，中文浏览器自动显示中文。
+>
 > 需要 Chrome / Edge **88+**。页内二维码识别用的是浏览器原生 `BarcodeDetector`，
 > 该接口在 **Linux 版 Chrome 上通常不存在**；此时扩展会自动回退到「直接从页面 HTML 里找验证链接」，一般仍可工作。
 
@@ -62,7 +64,27 @@ git clone https://github.com/arngory/google-qr-sms-helper.git
 > **核心前提（必看）**：**不要**直接从第三方客户端（如 Antigravity / Gemini Code Assist 授权页）弹出的二维码页面降级（因为其 `continue` 参数包含多层嵌套重定向，会被 Google 重新拦截回二维码）。
 > **必须先打开 Google Cloud Console 通过 Cloud Shell 唤出原生的 `Verify` 窗口**！在这里过完一次短信验证后，你的 Google 账号权限将全局解锁，再回 Antigravity 等工具登录即可直接通过。
 
-### 第 1 步：打开 Google Cloud Console 并唤起 Cloud Shell 验证
+### 最快路径：引导流程（v1.2.1 新增）
+
+点击浏览器工具栏上的扩展图标 →「**开始引导流程**」，扩展会替你完成前面几步：
+
+1. 打开 Google Cloud Console；
+2. 点击 Cloud Shell 终端图标，等待并点击 `Verify`；
+3. 在弹出的二维码页自动执行降级，跳转到验证方式选择页。
+
+**到这里引导流程会自动停止并解除武装** —— 选择「Text message」、填写手机号和 6 位验证码这几步
+不会被自动化，由你自己完成。弹窗里的 4 步清单会实时显示当前进度和下一步该做什么。
+
+全部验证完成后，回到弹窗点「恢复桌面环境」关闭 UA 伪装。
+
+> 如果引导流程中途卡住（比如 Google 这次没弹 Verify），弹窗会直接写明原因，
+> 你也可以按下面的手动步骤自己走一遍。
+
+---
+
+### 手动步骤
+
+#### 第 1 步：打开 Google Cloud Console 并唤起 Cloud Shell 验证
 1. 在浏览器中登录你需要验证的 Google 账号，访问 **[https://console.cloud.google.com/](https://console.cloud.google.com/)**。
 2. 如下图所示，点击页面右上角导航栏的 **「激活 Cloud Shell」终端图标 `[>_]`**（或者直接点击页面右下角插件悬浮窗里的 **`1. 自动点击 Cloud Shell 终端图标`** 按钮）。
 3. 在底部弹出的 `Verify your account` 窗口中，点击蓝色的 **`Verify`** 按钮：
@@ -73,7 +95,7 @@ git clone https://github.com/arngory/google-qr-sms-helper.git
 
 ---
 
-### 第 2 步：在二维码页面点击「一键降级到短信选择框」
+#### 第 2 步：在二维码页面点击「一键降级到短信选择框」
 1. 点击 `Verify` 后，会弹出 Google 的二维码验证页面（`/v3/signin/challenge/iap/qrcode`）。
 2. 等待二维码图片加载出来后，点击页面右下角插件悬浮面板上的 **「⚡ 一键降级到短信选择框」** 按钮：
    - 插件优先直接从页面里读出验证链接，读不到再用浏览器原生 `BarcodeDetector` 识别二维码；
@@ -84,7 +106,7 @@ git clone https://github.com/arngory/google-qr-sms-helper.git
 
 ---
 
-### 第 3 步：选择「短信 (Text message)」并输入手机号接码
+#### 第 3 步：选择「短信 (Text message)」并输入手机号接码
 1. 页面会自动跳转进带有单选框的 **验证方式选择页 (`/uplevelingstep/selection`)**：勾选 **Text message (SMS) / 短信**（或语音通话），点击下一步。
 2. 填入你的手机号，点击发送验证码。
 3. 收到 `G-xxxxxx` 的 6 位数字验证码后填入并点击 **Next**，即可完成账号验证。
@@ -167,13 +189,14 @@ google-qr-sms-helper/
 ├── tests/                         # node --test，无第三方依赖
 │   ├── compat.test.cjs            # 二维码提取 / 短链 / 超时
 │   ├── local-fixes.test.cjs       # 同源短链展开 / HTML 实体
-│   └── protocol.test.cjs          # TL / plt / RPC ID / 错误码 / consent 回退
+│   ├── protocol.test.cjs          # TL / plt / RPC ID / 错误码 / URL 校验
+│   └── flow.test.cjs              # 引导流程状态机
 ├── manifest.json                  # Chrome Extension Manifest V3
 ├── qr-core.js                     # 共享核心：参数提取 + RPC 链路
 ├── background.js                  # DNR 请求头规则开关 + 跨域短链兜底
 ├── content.js                     # 悬浮面板 + 二维码识别 + 跳转
 ├── ua_spoof.js                    # Main-world navigator 属性对齐（仅降级链路）
-├── popup.html / popup.js          # 工具栏弹窗：UA 伪装状态与开关
+├── popup.html / popup.js          # 工具栏弹窗：引导流程清单 + UA 伪装开关
 ├── CHANGELOG.md
 └── LICENSE                        # MIT
 ```
@@ -206,7 +229,15 @@ v1.2.0 合并了上游仓库中**已提交但一直没有被合并**的社区 PR
 | [#71](https://github.com/havenicec/google-qr-sms-helper/pull/71) | 英文 README |
 | [#94](https://github.com/havenicec/google-qr-sms-helper/pull/94) | 从页面 URL 读 TL、动态 RPC ID、区分 `plt`/`TL`、`f.sid`/`bl`、错误码语义、手动跳转与错误详情 |
 
-本仓库另外新增：扩展图标与工具栏弹窗开关、`protocol.test.cjs`（14 项协议层测试）、构建脚本与 Release 工作流，以及上面那份「先读这一段」的风险说明。
+本仓库另外新增：扩展图标与工具栏弹窗、引导流程、界面多语言（英文默认 + 中文）、
+50 项测试、构建脚本与 Release 工作流，以及上面那份「先读这一段」的风险说明。
+
+**v1.2.1 的安全收敛**：
+
+- 权限从 4 个减到 2 个 —— `chrome.scripting` 在代码里从未被调用，请求头改写只需要 `declarativeNetRequestWithHostAccess`。
+- 页面文本里形如 `https://evil.com/devicephoneverification/begin?…` 的地址，此前会被截出路径片段拼到
+  `accounts.google.com` 上；现在只接受出现在链接起始位置的相对路径。
+- CI 里的第三方 action 全部按 commit SHA 固定。
 
 合并时做了几处调整，而非照搬：
 

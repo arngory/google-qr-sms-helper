@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const test = require("node:test");
+const i18n = require("./i18n-stub.cjs");
 
 const repo = path.resolve(__dirname, "..");
 const source = (name) => fs.readFileSync(path.join(repo, name), "utf8");
@@ -42,9 +43,10 @@ async function clickPanel({ text = "", html = "", detector, media = [], inlineEr
     replace: (url) => navigations.push(url)
   };
   context.setTimeout = (callback) => { callback(); return 1; };
-  context.chrome = { runtime: { sendMessage: async (message) => {
+  context.chrome = { i18n, runtime: { sendMessage: async (message) => {
     if (message.action === "getState") return { ok: true, spoofEnabled: false };
     if (message.action === "setSpoof") return { ok: true, spoofEnabled: Boolean(message.enabled) };
+    if (message.action === "reportStage") return { ok: true };
     messages.push(message);
     if (backgroundError) return { ok: false, error: backgroundError };
     if (message.action === "resolveQrUrl") return { ok: true, url: verificationUrl };
@@ -115,7 +117,7 @@ test("native decoding does not send unrelated QR URLs to the worker", async () =
   });
   assert.equal(result.messages.length, 0);
   assert.equal(result.navigations.length, 0);
-  assert.match(result.status, /未能.*二维码/);
+  assert.match(result.status, /[Nn]o Google verification QR code/);
 });
 
 test("HTML entities in verification links are decoded before fetching", async () => {
@@ -137,12 +139,12 @@ test("the worker preserves HTTP failures instead of reporting a missing link", a
 
 test("verification HTTP failures do not masquerade as missing tokens", async () => {
   const context = coreContext(async () => ({ ok: false, status: 403, url: verificationUrl, text: async () => "forbidden" }));
-  await assert.rejects(context.QRCore.downgrade(verificationUrl), /读取验证页.*HTTP 403/);
+  await assert.rejects(context.QRCore.downgrade(verificationUrl), /read the verification page.*HTTP 403/);
 });
 
 test("an inline failure remains visible when the background fallback returns an error", async () => {
-  const result = await clickPanel({ html: verificationUrl, inlineError: "读取验证页 HTTP 403", backgroundError: "worker failed" });
-  assert.match(result.status, /读取验证页 HTTP 403/);
+  const result = await clickPanel({ html: verificationUrl, inlineError: "read the verification page HTTP 403", backgroundError: "worker failed" });
+  assert.match(result.status, /read the verification page HTTP 403/);
   assert.match(result.status, /worker failed/);
   assert.equal(result.navigations.length, 0);
 });
@@ -178,10 +180,10 @@ test("a stalled response body times out and clears the request timer", async () 
   });
   context.setTimeout = (callback) => { timeout = callback; return 123; };
   context.clearTimeout = (timer) => { cleared = timer === 123; };
-  const pending = context.QRCore.fetchText(verificationUrl, {}, "读取验证页");
+  const pending = context.QRCore.fetchText(verificationUrl, {}, "read the verification page");
   await ready;
   timeout();
-  await assert.rejects(pending, /读取验证页.*请求超时/);
+  await assert.rejects(pending, /read the verification page.*timed out/);
   assert.equal(signal.aborted, true);
   assert.equal(cleared, true);
 });

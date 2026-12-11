@@ -18,13 +18,16 @@ const CLIENT_HINT_HEADERS = [
 ];
 
 const RULE_IDS = [1, 2];
+const CONSOLE_URL = "https://console.cloud.google.com/";
 let memSpoofEnabled = false;
 
 function buildRules() {
   const removeClientHints = CLIENT_HINT_HEADERS.map((header) => ({ header, operation: "remove" }));
   return [
     {
-      // 规则 1：启用降级时覆盖 accounts.google.com 全路径（包括 /shorturl、/v3/signin/*、/uplevelingstep/* 以及提交 6 位验证码的 /_/IdvUplevelingUi/data/batchexecute 接口）
+      // Rule 1, while a run is active: cover all of accounts.google.com, including /shorturl,
+      // /v3/signin/*, /uplevelingstep/* and the /_/IdvUplevelingUi/data/batchexecute call that
+      // submits the 6-digit code.
       id: 1,
       priority: 1,
       action: {
@@ -40,7 +43,8 @@ function buildRules() {
       }
     },
     {
-      // 规则 2：更高优先级，仅对后台模拟手机扫二维码的 /devicephoneverification/* 使用 iPhone UA
+      // Rule 2, higher priority: the /devicephoneverification/* calls stand in for a phone
+      // scanning the code, so they use an iPhone UA.
       id: 2,
       priority: 10,
       action: {
@@ -58,6 +62,9 @@ function buildRules() {
   ];
 }
 
+// ---------------------------------------------------------------------------
+// UA spoofing: off unless a run needs it
+// ---------------------------------------------------------------------------
 async function readSavedSpoofState() {
   if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
     const res = await chrome.storage.local.get("spoofEnabled");
@@ -86,8 +93,8 @@ async function applySpoofImmediate(enabled) {
       addRules: next ? buildRules() : []
     });
   } catch (e) {
-    // UA 伪装修正是整个流程的前提，失败必须打出来，不能像以前那样静默
-    console.error("[qr-helper] 注入请求头规则失败，UA 伪装可能不生效：", e);
+    // The header rules are the premise of the whole flow; a failure here must not stay silent.
+    console.error("[qr-helper] could not install the request header rules; UA spoofing may be inactive:", e);
     throw e;
   }
   return next;
@@ -100,10 +107,9 @@ function applySpoof(enabled) {
 function restoreSpoofState() {
   return enqueueSpoofOp(async () => {
     try {
-      const saved = await readSavedSpoofState();
-      await applySpoofImmediate(saved);
+      await applySpoofImmediate(await readSavedSpoofState());
     } catch (e) {
-      console.error("[qr-helper] 恢复 UA 伪装状态失败：", e);
+      console.error("[qr-helper] could not restore the UA spoofing state:", e);
     }
   });
 }
@@ -112,21 +118,68 @@ chrome.runtime.onInstalled.addListener(() => { restoreSpoofState(); });
 chrome.runtime.onStartup.addListener(() => { restoreSpoofState(); });
 restoreSpoofState();
 
+// ---------------------------------------------------------------------------
+// Guided run state
+//
+// The service worker is recycled freely, so the state lives in session storage and is read back
+// on demand rather than kept only in memory. Content scripts report where they are; the popup
+// turns that into a checklist. Nothing here drives the page by itself: the content script decides
+// what to do once it knows a run is armed.
+// ---------------------------------------------------------------------------
+const FLOW_DEFAULT = { armed: false, stage: "idle", detail: "", updatedAt: 0 };
+
+async function readFlow() {
+  if (typeof chrome === "undefined" || !chrome.storage || !chrome.storage.session) return { ...FLOW_DEFAULT };
+  const res = await chrome.storage.session.get("flow");
+  return { ...FLOW_DEFAULT, ...(res && res.flow) };
+}
+
+async function writeFlow(patch) {
+  const flow = { ...(await readFlow()), ...patch, updatedAt: Date.now() };
+  if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.session) {
+    await chrome.storage.session.set({ flow });
+  }
+  return flow;
+}
+
+// The automated part ends at the method-selection page: the phone number and the code are the
+// user's to enter, so the run disarms itself there rather than touching those pages.
+const TERMINAL_STAGES = ["selection", "no_verify", "error"];
+
+async function reportStage(stage, detail) {
+  const flow = await readFlow();
+  const patch = { stage, detail: detail || "" };
+  if (flow.armed && TERMINAL_STAGES.includes(stage)) patch.armed = false;
+  return writeFlow(patch);
+}
+
+async function startFlow() {
+  await writeFlow({ armed: true, stage: "console_open", detail: "" });
+  await chrome.tabs.create({ url: CONSOLE_URL });
+  return readFlow();
+}
+
+async function stopFlow() {
+  return writeFlow({ armed: false, stage: "idle", detail: "" });
+}
+
+// ---------------------------------------------------------------------------
+// Short links are cross-origin, so the service worker expands them when the page cannot
+// ---------------------------------------------------------------------------
 let STAGE = "init";
 let busy = false;
 
-// 把 g.co/verify/* 短链展开成 devicephoneverification/begin 地址（跨域，只能在这里做）
 async function resolveQrUrl(url) {
   await applySpoof(true);
   const shortUrl = QRCore.normalizeQrUrl(url);
-  if (!shortUrl || new URL(shortUrl).hostname !== "g.co") throw new Error("不是有效的 g.co 验证短链");
-  const response = await QRCore.fetchText(shortUrl, { credentials: "include" }, "展开 g.co 短链");
-  // fetch 会自动跟随重定向，最终页面不一定还包含 begin 链接。
+  if (!shortUrl || new URL(shortUrl).hostname !== "g.co") throw new Error("not a valid g.co verification short link");
+  const response = await QRCore.fetchText(shortUrl, { credentials: "include" }, "expand g.co short link");
+  // fetch follows redirects, so the final page need not still contain a begin link.
   const finalUrl = QRCore.normalizeQrUrl(response.url);
   if (finalUrl && finalUrl.startsWith("https://accounts.google.com/")) return finalUrl;
   const pageUrl = QRCore.findQrUrl(response.text);
   if (pageUrl && pageUrl.startsWith("https://accounts.google.com/")) return pageUrl;
-  throw new Error("g.co 短链没有返回 Google 验证地址，请刷新二维码后重试");
+  throw new Error("the g.co short link did not lead to a Google verification address; refresh the QR code and retry");
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -140,8 +193,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.action === "getState") {
-    readSavedSpoofState()
-      .then((spoofEnabled) => sendResponse({ ok: true, spoofEnabled }))
+    Promise.all([readSavedSpoofState(), readFlow()])
+      .then(([spoofEnabled, flow]) => sendResponse({ ok: true, spoofEnabled, flow }))
+      .catch((e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
+    return true;
+  }
+
+  if (msg.action === "startFlow" || msg.action === "stopFlow") {
+    (msg.action === "startFlow" ? startFlow() : stopFlow())
+      .then((flow) => sendResponse({ ok: true, flow }))
+      .catch((e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
+    return true;
+  }
+
+  if (msg.action === "reportStage") {
+    reportStage(msg.stage, msg.detail)
+      .then((flow) => sendResponse({ ok: true, flow }))
       .catch((e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
     return true;
   }
@@ -155,7 +222,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.action === "downgradeQr") {
     if (busy) {
-      sendResponse({ ok: false, error: "上一次降级请求还在进行中，请稍等几秒再点", stage: STAGE });
+      sendResponse({ ok: false, error: "a downgrade is already running; give it a few seconds", stage: STAGE });
       return;
     }
     busy = true;

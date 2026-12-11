@@ -1,15 +1,49 @@
 (() => {
-  // 只在 Cloud Shell 页面或二维码页面挂载面板；进入选择框/验证码输入页后完全不干预，防止误跳转
+  const hasRuntime = typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage;
+
+  // Localised string. Falls back to the key so a missing entry is obvious rather than blank.
+  function t(key, subs) {
+    if (typeof chrome !== "undefined" && chrome.i18n && chrome.i18n.getMessage) {
+      const msg = chrome.i18n.getMessage(key, subs);
+      if (msg) return msg;
+    }
+    return key;
+  }
+
+  // The service worker is recycled freely; retry once when the channel is closed.
+  async function sendToBackground(payload) {
+    try {
+      return await chrome.runtime.sendMessage(payload);
+    } catch (e) {
+      await new Promise((r) => setTimeout(r, 400));
+      return await chrome.runtime.sendMessage(payload);
+    }
+  }
+
+  function report(stage, detail) {
+    if (!hasRuntime) return Promise.resolve(null);
+    return sendToBackground({ action: "reportStage", stage, detail }).catch(() => null);
+  }
+
   const isCloudConsole = location.hostname === "console.cloud.google.com";
-  // v1.2.0：不再死抠 /challenge/iap/qrcode 这一条路径，Google 的二维码页在不同入口下
-  // 会落在 /v3/signin/challenge/iap/qrcode、/challenge/qrcode 等多个路径上
-  const isQrPage = location.hostname === "accounts.google.com" && location.pathname.includes("qrcode");
+  const onAccounts = location.hostname === "accounts.google.com";
+  // The QR page lives under several paths depending on the entry point, so match on "qrcode"
+  // rather than one hard-coded route.
+  const isQrPage = onAccounts && location.pathname.includes("qrcode");
+
+  // On the method-selection and code-entry pages the extension reports where you are and then
+  // keeps its hands off: the phone number and the 6-digit code are yours to enter.
+  if (onAccounts && location.pathname.startsWith("/uplevelingstep/")) {
+    report("selection");
+    return;
+  }
+
   if (!isCloudConsole && !isQrPage) {
     return;
   }
 
-  // 页面 URL 上的 TL 是最可靠的 TL 来源（v1.1.0 完全没读它，
-  // 这是「未能从二维码页面提取出 SNlM0e / Qzxixc / TL 参数」最常见的原因）
+  // The TL on the page URL is the most reliable source; v1.1.0 never read it, which is the most
+  // common cause of "the verification page is missing SNlM0e / Qzxixc / TL".
   function tlFromPageUrl() {
     const m = location.search.match(/[?&]TL=([^&]+)/i);
     if (!m) return "";
@@ -25,42 +59,46 @@
 
   const title = document.createElement("div");
   title.style.cssText = "font-weight:600;font-size:14px;display:flex;justify-content:space-between;align-items:center;";
-  title.textContent = "⚡ Google 验证降级助手 v1.2.0";
+  const version = (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.getManifest)
+    ? " v" + chrome.runtime.getManifest().version
+    : "";
+  title.textContent = "⚡ " + t("panelTitle") + version;
   panel.appendChild(title);
 
   const statusEl = document.createElement("div");
   statusEl.style.cssText = "font-size:12px;color:#e8f0fe;word-break:break-word;line-height:1.4;";
   panel.appendChild(statusEl);
 
-  // 注意：主操作按钮必须是第一个被创建的 <button>（tests 依赖这个顺序）
+  // The main action button must be the first <button> created: the tests rely on that order.
   const btn = document.createElement("button");
   btn.style.cssText = "background:#fff;color:#1a73e8;border:none;padding:8px 12px;border-radius:6px;font-weight:600;cursor:pointer;font-size:13px;";
   panel.appendChild(btn);
 
   const restoreBtn = document.createElement("button");
   restoreBtn.style.cssText = "background:transparent;color:#e8f0fe;border:1px solid rgba(255,255,255,0.5);padding:6px 10px;border-radius:6px;cursor:pointer;font-size:12px;display:none;";
-  restoreBtn.textContent = "恢复桌面环境";
+  restoreBtn.textContent = t("btnRestoreDesktop");
   restoreBtn.onclick = async () => {
     await sendToBackground({ action: "setSpoof", enabled: false });
     restoreBtn.style.display = "none";
-    statusEl.textContent = "✅ 已恢复原生桌面环境，请刷新页面后重试";
+    statusEl.textContent = t("statusRestored");
   };
   panel.appendChild(restoreBtn);
 
-  // RPC 全链路失败时（通常是 Google 又换了接口）仍可手动拼接跳转一试
+  // When the RPC chain fails, usually because Google changed the endpoint again, the old
+  // URL-building path is still worth a try.
   const manualBtn = document.createElement("button");
   manualBtn.style.cssText = "background:rgba(255,255,255,0.18);color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:12px;display:none;";
-  manualBtn.textContent = "手动拼接并跳转（跳过 RPC）";
+  manualBtn.textContent = t("btnManualJump");
   panel.appendChild(manualBtn);
 
   const copyBtn = document.createElement("button");
   copyBtn.style.cssText = "background:rgba(255,255,255,0.18);color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:12px;display:none;";
-  copyBtn.textContent = "复制错误详情";
+  copyBtn.textContent = t("btnCopyDiagnostics");
   copyBtn.onclick = async () => {
     try {
       await navigator.clipboard.writeText(lastError || statusEl.textContent);
-      copyBtn.textContent = "已复制";
-      setTimeout(() => { copyBtn.textContent = "复制错误详情"; }, 1500);
+      copyBtn.textContent = t("btnCopied");
+      setTimeout(() => { copyBtn.textContent = t("btnCopyDiagnostics"); }, 1500);
     } catch (e) {}
   };
   panel.appendChild(copyBtn);
@@ -68,45 +106,92 @@
   document.body.appendChild(panel);
 
   let lastError = "";
+  let started = false;
 
   if (isCloudConsole) {
-    statusEl.textContent = "第一步：点击右上角终端图标 [>_] 唤出 Verify 弹窗，或点下方按钮自动唤起";
-    btn.textContent = "1. 自动点击 Cloud Shell 终端图标";
-    btn.onclick = () => {
-      const shellBtn = document.querySelector('button[aria-label*="Cloud Shell"], button[mattooltip*="Cloud Shell"], [id*="cloudshell"]');
-      if (shellBtn) {
-        shellBtn.click();
-        statusEl.textContent = "✅ 已点击终端图标，等待底部弹出 Verify 按钮...";
-        setTimeout(() => {
-          const allBtns = Array.from(document.querySelectorAll("button, a"));
-          const verifyBtn = allBtns.find(b => b.textContent.trim() === "Verify");
-          if (verifyBtn) {
-            verifyBtn.click();
-            statusEl.textContent = "✅ 已自动点击 Verify 按钮！";
-          } else {
-            statusEl.textContent = "⚠️ 终端已打开但没有 Verify 弹窗 —— 该账号这次可能不需要验证，" +
-              "或 Cloud Shell 已验证过；直接用 Cloud Shell 即可";
-          }
-        }, 2500);
-      } else {
-        statusEl.textContent = "⚠️ 未找到终端按钮，请手动点击右上角 [>_] 图标";
-      }
-    };
+    statusEl.textContent = t("panelConsoleIntro");
+    btn.textContent = t("btnOpenCloudShell");
+    btn.onclick = runCloudShellStep;
   } else if (isQrPage) {
     const tl = tlFromPageUrl();
-    statusEl.textContent = tl
-      ? "已检测到二维码验证页，TL 已从 URL 读取（" + tl.slice(0, 12) + "…）"
-      : "已检测到二维码验证页，URL 里没有 TL 参数，将从页面内容提取";
-    btn.textContent = "⚡ 一键降级到短信选择框";
+    statusEl.textContent = tl ? t("statusQrWithTl", [tl.slice(0, 12)]) : t("statusQrNoTl");
+    btn.textContent = t("btnDowngrade");
     btn.onclick = runDowngrade;
     manualBtn.onclick = () => {
-      statusEl.textContent = "正在手动跳转到选择页...";
+      statusEl.textContent = t("statusManualJumping");
       location.replace(buildTargetUrl());
     };
     copyBtn.style.display = "inline-block";
   }
 
-  // 跳转地址的拼接逻辑独立出来，便于在 RPC 失败时手动触发
+  // Ask the service worker whether a guided run is armed, and pick up from there.
+  if (hasRuntime) {
+    chrome.runtime.sendMessage({ action: "getState" }).then((state) => {
+      if (!state || !state.ok) return;
+      if (state.spoofEnabled) restoreBtn.style.display = "block";
+      const armed = state.flow && state.flow.armed;
+      if (isCloudConsole) {
+        report(armed ? "console_open" : "console_open");
+        if (armed) setTimeout(runCloudShellStep, 1200);
+      } else if (isQrPage) {
+        report("qr_page");
+        if (armed) waitForQrThenDowngrade();
+      }
+    }).catch(() => {});
+  }
+
+  // ---- step 1: Cloud Shell -> Verify ------------------------------------
+  function runCloudShellStep() {
+    if (started) return;
+    started = true;
+    const shellBtn = document.querySelector('button[aria-label*="Cloud Shell"], button[mattooltip*="Cloud Shell"], [id*="cloudshell"]');
+    if (!shellBtn) {
+      statusEl.textContent = t("statusNoTerminalButton");
+      report("error", t("statusNoTerminalButton"));
+      started = false;
+      return;
+    }
+    shellBtn.click();
+    statusEl.textContent = t("statusTerminalClicked");
+    report("await_verify");
+
+    // The Verify dialog is rendered asynchronously; poll instead of guessing one delay.
+    let waited = 0;
+    const tick = setInterval(() => {
+      waited += 500;
+      const verifyBtn = Array.from(document.querySelectorAll("button, a"))
+        .find((b) => b.textContent.trim() === "Verify");
+      if (verifyBtn) {
+        clearInterval(tick);
+        verifyBtn.click();
+        statusEl.textContent = t("statusVerifyClicked");
+        return;
+      }
+      if (waited >= 12000) {
+        clearInterval(tick);
+        statusEl.textContent = t("statusNoVerifyDialog");
+        report("no_verify", t("statusNoVerifyDialog"));
+        started = false;
+      }
+    }, 500);
+  }
+
+  // ---- step 2: the QR page ----------------------------------------------
+  // The QR image and its link appear after the page settles, so wait for one before acting.
+  function waitForQrThenDowngrade() {
+    let waited = 0;
+    const tick = setInterval(() => {
+      waited += 700;
+      const found = QRCore.findQrUrl(document.body.innerText) ||
+        QRCore.findQrUrl(document.documentElement.innerHTML);
+      if (found || waited >= 20000) {
+        clearInterval(tick);
+        runDowngrade();
+      }
+    }, 700);
+  }
+
+  // Building the target URL is kept separate so it can also be triggered by hand after an RPC failure.
   function buildTargetUrl() {
     const params = new URLSearchParams(location.search);
     let cont = params.get("continue") || "";
@@ -115,14 +200,15 @@
       cont = cont.replace(/([?&])authuser(&|$)/, "$1authuser=0$2");
       return cont + "&idv_xdevice=1";
     }
-    // 普通登录入口：去掉路径末尾的 /qrcode，保留并清洗当前参数后追加 &idv_xdevice=1
+    // Plain sign-in entry point: drop the trailing /qrcode, clean the parameters, add idv_xdevice=1.
     let target = location.href.replace(/\/qrcode(?=[?#]|$)/, "");
     target = target.replace(/&idv_xdevice=[^&]*/g, "");
     return target + (target.includes("?") ? "&" : "?") + "idv_xdevice=1";
   }
 
   async function extractQrUrlFromPage() {
-    // 所有平台先读页面中的验证链接，避免 macOS 原生解码分支遮蔽可用的兜底。
+    // Read the verification link from the page first, on every platform, so that a native decoding
+    // branch cannot mask a usable fallback.
     const pageUrl = QRCore.findQrUrl(document.body.innerText) ||
       QRCore.findQrUrl(document.documentElement.innerHTML);
     if (pageUrl) return pageUrl;
@@ -158,62 +244,38 @@
         decodeError = (e && e.message) || String(e);
       }
     } else {
-      // BarcodeDetector 在 Linux 版 Chrome 和部分 Windows 版本上并不存在
-      decodeError = "此浏览器没有原生 BarcodeDetector 接口（Linux 版 Chrome 常见）";
+      decodeError = t("errNoBarcodeDetector");
     }
-    // 解码等待期间页面可能刚好完成渲染，再检查一次文本。
+    // The page may have finished rendering while decoding ran; look once more.
     const lateUrl = QRCore.findQrUrl(document.body.innerText) ||
       QRCore.findQrUrl(document.documentElement.innerHTML);
     if (lateUrl) return lateUrl;
-    throw new Error("未能在当前页面识别到 Google 验证二维码，请确认二维码图片已加载" +
-      (decodeError ? "；原生识别失败：" + decodeError : ""));
+    throw new Error(t("errNoQrFound", [decodeError ? t("errNativeDecodeFailed", [decodeError]) : ""]));
   }
 
-  // MV3 的 service worker 随时可能被回收，通道关闭时重试一次
-  async function sendToBackground(payload) {
-    try {
-      return await chrome.runtime.sendMessage(payload);
-    } catch (e) {
-      await new Promise(r => setTimeout(r, 400));
-      return await chrome.runtime.sendMessage(payload);
-    }
-  }
-
-  function hasBackground() {
-    return typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage;
-  }
-
-  if (hasBackground()) {
-    chrome.runtime.sendMessage({ action: "getState" }).then((state) => {
-      if (state && state.spoofEnabled) {
-        restoreBtn.style.display = "block";
-      }
-    }).catch(() => {});
-  }
-
-  // 展开 g.co/verify/<code>：页内同源优先（不经过 service worker，绕开 CORS / MV3 生命周期问题），
-  // 失败再用后台的跨域 fetch 兜底（后台能跟随真正的 g.co 重定向，映射变了也能用）。
+  // Expand g.co/verify/<code>: same-origin in the page first, which avoids both CORS and the MV3
+  // lifecycle, then the service worker, which can follow the real g.co redirect.
   async function resolveShortLink(shortUrl) {
     let inlineError = "";
     if (QRCore.shortUrlToAccounts(shortUrl)) {
       try {
-        statusEl.textContent = "… 展开 g.co 短链（页内）";
+        statusEl.textContent = t("statusExpandInline");
         return await QRCore.expandShortLink(shortUrl);
       } catch (e) {
         inlineError = (e && e.message) || String(e);
       }
     }
 
-    statusEl.textContent = "… 展开 g.co 短链（后台）";
+    statusEl.textContent = t("statusExpandBackground");
     const resolved = await sendToBackground({ action: "resolveQrUrl", url: shortUrl });
     if (!resolved || !resolved.ok) {
-      throw new Error("展开 g.co 短链失败：" +
-        (inlineError ? "页内 " + inlineError + "；" : "") +
-        "后台 " + ((resolved && resolved.error) || "没有返回"));
+      const detail = (inlineError ? "in page " + inlineError + "; " : "") +
+        "service worker " + ((resolved && resolved.error) || t("errNoResponse"));
+      throw new Error(t("errShortLinkFailed", [detail]));
     }
     const url = QRCore.normalizeQrUrl(resolved.url);
     if (!url || !url.startsWith("https://accounts.google.com/")) {
-      throw new Error("短链没有跳转到 Google 验证页（后台返回 " + String(resolved.url || "").slice(0, 80) + "）");
+      throw new Error(t("errShortLinkNotGoogle", [String(resolved.url || "").slice(0, 80)]));
     }
     return url;
   }
@@ -223,7 +285,7 @@
     copyBtn.style.display = "inline-block";
     manualBtn.style.display = "inline-block";
     btn.disabled = false;
-    btn.textContent = "重试一键降级";
+    btn.textContent = t("btnRetryDowngrade");
   }
 
   async function runDowngrade() {
@@ -232,10 +294,10 @@
       btn.disabled = true;
       copyBtn.style.display = "none";
       manualBtn.style.display = "none";
-      btn.textContent = "正在识别二维码...";
+      btn.textContent = t("statusDetecting");
       let qrUrl = await extractQrUrlFromPage();
 
-      if (hasBackground()) {
+      if (hasRuntime) {
         await sendToBackground({ action: "setSpoof", enabled: true });
         restoreBtn.style.display = "block";
       }
@@ -244,20 +306,23 @@
         qrUrl = await resolveShortLink(qrUrl);
       }
 
-      statusEl.textContent = "已提取二维码，正在注入 [3,null,4]...";
+      statusEl.textContent = t("statusInjecting");
 
       let res;
       if (qrUrl.startsWith("https://accounts.google.com/")) {
-        // 首选：在页面里直接跑（同源、带 cookie），完全不依赖 service worker 的消息通道
+        // Preferred: run it in the page, same-origin and with cookies, independent of the
+        // service worker message channel.
         try {
-          res = await QRCore.downgrade(qrUrl, (s) => { statusEl.textContent = "… " + s; }, { tlFromPage });
+          res = await QRCore.downgrade(qrUrl, (s) => {
+            statusEl.textContent = t("statusStage", [s]);
+            report("downgrading", s);
+          }, { tlFromPage });
         } catch (inlineErr) {
           try {
             res = await sendToBackground({ action: "downgradeQr", qrUrl, tlFromPage });
-            if (!res || !res.ok) throw new Error((res && res.error) || "后台没有返回");
+            if (!res || !res.ok) throw new Error((res && res.error) || t("errNoResponse"));
           } catch (bgErr) {
-            throw new Error(inlineErr.message + "；后台兜底也失败：" +
-              ((bgErr && bgErr.message) || String(bgErr)));
+            throw new Error(t("errBackgroundFallback", [inlineErr.message, (bgErr && bgErr.message) || String(bgErr)]));
           }
         }
       } else {
@@ -265,40 +330,42 @@
       }
 
       if (!res || !res.ok) {
-        throw new Error((res && res.error) || "没有任何返回");
+        throw new Error((res && res.error) || t("errNoResponse"));
       }
 
       const downgraded = res.downgraded || QRCore.isDowngraded(res.ydResp);
       if (!downgraded) {
-        if (hasBackground()) {
+        if (hasRuntime) {
           await sendToBackground({ action: "setSpoof", enabled: false }).catch(() => {});
           restoreBtn.style.display = "none";
         }
-        statusEl.textContent = "⚠️ 服务端没给降级状态" +
-          (res.modStatus !== undefined && res.modStatus !== null
-            ? "（错误码 " + res.modStatus + "：" + QRCore.describeRpcStatus(res.modStatus) + "）"
-            : "") +
-          "，可试「手动拼接并跳转」";
+        const code = (res.modStatus === undefined || res.modStatus === null)
+          ? ""
+          : t("statusNoFallbackCode", [String(res.modStatus), QRCore.describeRpcStatus(res.modStatus)]);
+        statusEl.textContent = t("statusNoFallbackState", [code]);
         showDiagnostics(
           "modStatus=" + res.modStatus + "\ninitOk=" + res.initOk +
           "\ninitErrors=" + JSON.stringify(res.initErrors || []) +
-          "\nTL 来源=" + res.tlFrom + "\nplt 来源=" + res.pltFrom +
-          "\n页面 RPC ID=" + res.rpcId + "\n\n" + String(res.ydResp).slice(0, 600)
+          "\nTL source=" + res.tlFrom + "\nplt source=" + res.pltFrom +
+          "\npage RPC id=" + res.rpcId + "\n\n" + String(res.ydResp).slice(0, 600)
         );
+        report("error", t("statusNoFallbackState", [code]));
         return;
       }
 
-      statusEl.textContent = "✅ [3,null,4] 注入成功（TL 来自" + res.tlFrom + "），正在跳转短信验证页...";
-      await new Promise(r => setTimeout(r, 600));
+      statusEl.textContent = t("statusInjected", [res.tlFrom]);
+      await new Promise((r) => setTimeout(r, 600));
       location.replace(buildTargetUrl());
     } catch (e) {
-      if (hasBackground()) {
+      if (hasRuntime) {
         await sendToBackground({ action: "setSpoof", enabled: false }).catch(() => {});
         restoreBtn.style.display = "none";
       }
-      statusEl.textContent = "❌ " + ((e && e.message) || String(e));
-      showDiagnostics(((e && e.message) || String(e)) + "\n" +
+      const message = (e && e.message) || String(e);
+      statusEl.textContent = "❌ " + message;
+      showDiagnostics(message + "\n" +
         (e && e.detail ? JSON.stringify(e.detail) + "\n" : "") + ((e && e.stack) || ""));
+      report("error", message);
     }
   }
 })();

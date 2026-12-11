@@ -20,6 +20,7 @@ FILES=(
   popup.js
   icons
   assets
+  _locales
   LICENSE
   README.md
   README.en.md

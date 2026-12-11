@@ -1,11 +1,12 @@
-// 本文件是本地补充测试（上游 tests/compat.test.cjs 之外）：
-// 1) qr-core 解析 &quot; 尾巴的修复
-// 2) g.co 短链「页内同源优先、后台兜底」的落地行为
+// Local tests beyond the upstream tests/compat.test.cjs:
+// 1) qr-core trimming the &quot; tail
+// 2) g.co short links: same-origin in the page first, service worker as fallback
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const test = require("node:test");
+const i18n = require("./i18n-stub.cjs");
 
 const repo = path.resolve(__dirname, "..");
 const source = (name) => fs.readFileSync(path.join(repo, name), "utf8");
@@ -46,10 +47,12 @@ async function clickPanel({ text = "", html = "", fetch } = {}) {
   };
   context.setTimeout = (callback) => { callback(); return 1; };
   context.chrome = {
+    i18n,
     runtime: {
       sendMessage: async (message) => {
         if (message.action === "getState") return { ok: true, spoofEnabled: false };
         if (message.action === "setSpoof") return { ok: true, spoofEnabled: Boolean(message.enabled) };
+    if (message.action === "reportStage") return { ok: true };
         messages.push(message);
         if (message.action === "resolveQrUrl") return { ok: true, url: verificationUrl };
         return { ok: true, ydResp: "[3,null,4]" };
@@ -125,13 +128,15 @@ test("both failures are reported in one message", async () => {
   };
   context.window = context;
   context.location = { hostname: "accounts.google.com", pathname: "/challenge/iap/qrcode", search: "", href: "https://accounts.google.com/challenge/iap/qrcode", replace() {} };
-  // 这里用真实定时器：否则 fetchText 的 20 秒超时会立刻触发，错误信息变成「请求超时」
+  // Real timers here: otherwise fetchText's 20s timeout fires at once and the error becomes a timeout
   context.setTimeout = setTimeout;
   context.chrome = {
+    i18n,
     runtime: {
       sendMessage: async (message) => {
         if (message.action === "getState") return { ok: true, spoofEnabled: false };
         if (message.action === "setSpoof") return { ok: true, spoofEnabled: Boolean(message.enabled) };
+    if (message.action === "reportStage") return { ok: true };
         return { ok: false, error: "blocked by CORS policy" };
       },
     },
@@ -139,8 +144,8 @@ test("both failures are reported in one message", async () => {
   vm.runInContext(source("content.js"), context);
   await created.find((element) => element.tagName === "BUTTON").onclick();
   const status = created[2].textContent;
-  assert.match(status, /页内 .*Failed to fetch/);
-  assert.match(status, /后台 blocked by CORS policy/);
+  assert.match(status, /in page .*Failed to fetch/);
+  assert.match(status, /service worker blocked by CORS policy/);
 });
 
 function createBackgroundHarness(initialStored = undefined, fetchImpl = async () => ({ ok: true, status: 200, url: verificationUrl, text: async () => "[3,null,4]" })) {

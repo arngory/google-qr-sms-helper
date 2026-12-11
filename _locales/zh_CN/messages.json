@@ -1,0 +1,267 @@
+{
+  "extName": {
+    "message": "Google QR 自动降级短信助手",
+    "description": "浏览器中显示的扩展名称"
+  },
+  "extDesc": {
+    "message": "把 Google 的跨设备扫码验证切回短信验证。UA 伪装默认关闭，只在降级时启用，随时可一键恢复。",
+    "description": "扩展描述"
+  },
+  "panelTitle": {
+    "message": "Google 验证降级助手"
+  },
+  "panelConsoleIntro": {
+    "message": "第 1 步：点击右上角终端图标 [>_] 唤出 Cloud Shell，再点 Verify。下面的按钮会替你完成这两步。"
+  },
+  "btnOpenCloudShell": {
+    "message": "1. 打开 Cloud Shell 并点击 Verify"
+  },
+  "statusTerminalClicked": {
+    "message": "已点击终端图标，等待 Verify 弹窗…"
+  },
+  "statusVerifyClicked": {
+    "message": "已点击 Verify。"
+  },
+  "statusNoVerifyDialog": {
+    "message": "终端已打开，但没有出现 Verify 弹窗 —— 这次 Google 可能没要求验证，或该账号已验证过，直接用 Cloud Shell 即可。"
+  },
+  "statusNoTerminalButton": {
+    "message": "未找到终端按钮，请手动点击右上角的 [>_] 图标。"
+  },
+  "statusQrWithTl": {
+    "message": "已检测到二维码验证页，TL 已从 URL 读取（$TL$…）。",
+    "placeholders": {
+      "tl": {
+        "content": "$1",
+        "example": "ADG-abc123"
+      }
+    }
+  },
+  "statusQrNoTl": {
+    "message": "已检测到二维码验证页。URL 里没有 TL 参数，将从页面内容提取。"
+  },
+  "btnDowngrade": {
+    "message": "一键降级到短信选择框"
+  },
+  "btnRetryDowngrade": {
+    "message": "重试一键降级"
+  },
+  "btnRestoreDesktop": {
+    "message": "恢复桌面环境"
+  },
+  "btnManualJump": {
+    "message": "手动拼接并跳转（跳过 RPC）"
+  },
+  "btnCopyDiagnostics": {
+    "message": "复制错误详情"
+  },
+  "btnCopied": {
+    "message": "已复制"
+  },
+  "statusRestored": {
+    "message": "已恢复原生桌面环境，请刷新页面后重试。"
+  },
+  "statusManualJumping": {
+    "message": "正在跳转到选择页…"
+  },
+  "statusDetecting": {
+    "message": "正在识别二维码…"
+  },
+  "statusExpandInline": {
+    "message": "正在展开 g.co 短链（页内）…"
+  },
+  "statusExpandBackground": {
+    "message": "正在展开 g.co 短链（后台）…"
+  },
+  "statusInjecting": {
+    "message": "已提取二维码，正在注入 [3,null,4]…"
+  },
+  "statusStage": {
+    "message": "… $STAGE$",
+    "placeholders": {
+      "stage": {
+        "content": "$1",
+        "example": "RPC YDtwf"
+      }
+    }
+  },
+  "statusNoFallbackState": {
+    "message": "服务端没有给出降级状态$CODE$，可以试试「手动拼接并跳转」。",
+    "placeholders": {
+      "code": {
+        "content": "$1",
+        "example": "（错误码 9：…）"
+      }
+    }
+  },
+  "statusNoFallbackCode": {
+    "message": "（错误码 $CODE$：$MEANING$）",
+    "placeholders": {
+      "code": {
+        "content": "$1",
+        "example": "9"
+      },
+      "meaning": {
+        "content": "$2",
+        "example": "PLT 有效但与当前会话不配对"
+      }
+    }
+  },
+  "statusInjected": {
+    "message": "[3,null,4] 注入成功（TL 来自 $SOURCE$），正在跳转短信验证页…",
+    "placeholders": {
+      "source": {
+        "content": "$1",
+        "example": "页面 URL 的 TL 参数"
+      }
+    }
+  },
+  "errNoQrFound": {
+    "message": "未能在当前页面识别到 Google 验证二维码，请确认二维码图片已完全加载。$REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1",
+        "example": "原生识别失败：…"
+      }
+    }
+  },
+  "errNativeDecodeFailed": {
+    "message": " 原生识别失败：$REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1",
+        "example": "NotSupportedError"
+      }
+    }
+  },
+  "errNoBarcodeDetector": {
+    "message": "此浏览器没有原生 BarcodeDetector 接口（Linux 版 Chrome 常见）"
+  },
+  "errShortLinkFailed": {
+    "message": "展开 g.co 短链失败：$DETAIL$",
+    "placeholders": {
+      "detail": {
+        "content": "$1",
+        "example": "页内 …；后台 …"
+      }
+    }
+  },
+  "errShortLinkNotGoogle": {
+    "message": "短链没有跳转到 Google 验证页（后台返回 $URL$）",
+    "placeholders": {
+      "url": {
+        "content": "$1",
+        "example": "https://…"
+      }
+    }
+  },
+  "errNoResponse": {
+    "message": "没有任何返回"
+  },
+  "errBackgroundFallback": {
+    "message": "$INLINE$；后台兜底也失败：$BACKGROUND$",
+    "placeholders": {
+      "inline": {
+        "content": "$1",
+        "example": "读取验证页：HTTP 403"
+      },
+      "background": {
+        "content": "$2",
+        "example": "Failed to fetch"
+      }
+    }
+  },
+  "popupSpoofHeading": {
+    "message": "设备伪装"
+  },
+  "popupSpoofOn": {
+    "message": "UA 伪装已开启 —— accounts.google.com 当前以 iPad Mini 身份请求"
+  },
+  "popupSpoofOff": {
+    "message": "UA 伪装已关闭 —— Google 看到的是你真实的桌面浏览器"
+  },
+  "popupBtnSpoofOff": {
+    "message": "恢复桌面环境"
+  },
+  "popupBtnSpoofOn": {
+    "message": "手动开启 UA 伪装"
+  },
+  "popupSpoofHint": {
+    "message": "开启时，发往 accounts.google.com 的请求会带上 iPad Mini 的 User-Agent。验证完成后请关闭。"
+  },
+  "popupReadingState": {
+    "message": "正在读取状态…"
+  },
+  "popupStateFailed": {
+    "message": "读取状态失败：$REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1",
+        "example": "没有返回"
+      }
+    }
+  },
+  "flowHeading": {
+    "message": "引导流程"
+  },
+  "flowBtnStart": {
+    "message": "开始引导流程"
+  },
+  "flowBtnStop": {
+    "message": "停止引导流程"
+  },
+  "flowHint": {
+    "message": "引导流程会替你打开 Cloud Console、唤出 Verify 弹窗并完成二维码降级，到此为止：手机号和验证码由你自己填写。"
+  },
+  "flowStep1": {
+    "message": "打开 Cloud Console 并唤出 Verify"
+  },
+  "flowStep2": {
+    "message": "把二维码页降级为短信"
+  },
+  "flowStep3": {
+    "message": "选择短信、填入手机号与验证码"
+  },
+  "flowStep4": {
+    "message": "恢复桌面环境"
+  },
+  "stageIdle": {
+    "message": "尚未开始。请先登录需要验证的 Google 账号。"
+  },
+  "stageConsoleOpen": {
+    "message": "Cloud Console 已打开，正在寻找 Cloud Shell 按钮。"
+  },
+  "stageAwaitVerify": {
+    "message": "Cloud Shell 已打开，正在等待 Verify 弹窗。"
+  },
+  "stageNoVerify": {
+    "message": "没有出现 Verify 弹窗，这个标签页里 Google 没有要求验证。"
+  },
+  "stageQrPage": {
+    "message": "已到达二维码验证页。"
+  },
+  "stageDowngrading": {
+    "message": "正在执行降级：$STAGE$",
+    "placeholders": {
+      "stage": {
+        "content": "$1",
+        "example": "RPC YDtwf"
+      }
+    }
+  },
+  "stageSelection": {
+    "message": "已进入验证方式选择页。请选择 Text message、填入手机号，再填入 6 位验证码 —— 这一步由你自己完成。"
+  },
+  "stageError": {
+    "message": "已中断，错误：$REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1",
+        "example": "consent 没有返回 UUID"
+      }
+    }
+  },
+  "stageWaiting": {
+    "message": "正在等待页面…"
+  }
+}

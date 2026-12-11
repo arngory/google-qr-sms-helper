@@ -1,30 +1,42 @@
 /*
- * qr-core.js — 降级流程的核心实现，供 content script 与 service worker 共用
- * （content script 通过 manifest 的 js 数组加载，service worker 通过 importScripts 加载，
- *   tests/ 下的 node:test 通过 vm 或 require 加载）
+ * qr-core.js — the downgrade chain, shared by the content script and the service worker
+ * (the content script loads it through the manifest's js array, the service worker through
+ *  importScripts, and tests/ load it through node:vm or require).
  *
- * 注意：这里只处理 accounts.google.com 上的同源请求。
- *   g.co/verify/* 短链是跨域的，可以先在页内走 /shorturl 同源展开，
- *   失败时再由后台跨域 fetch 展开成 devicephoneverification/begin 地址，再交回这里。
+ * Only same-origin requests to accounts.google.com are made here. g.co/verify/* short links are
+ * cross-origin: the content script expands them through the same-origin /shorturl endpoint, and
+ * the service worker expands them cross-origin as a fallback, before handing the result back.
  */
 (function (root) {
   const ACCOUNTS = "https://accounts.google.com/";
 
-  // Google 把「非 Android 设备回退短信/语音」的状态回成字面量 [3,null,4]，
-  // 但 batchexecute 的响应里偶尔带空格，所以用容错的正则而不是 includes()
+  // Google reports "this device is not Android, fall back to SMS/voice" as the literal [3,null,4],
+  // but the batchexecute envelope sometimes carries whitespace, so match it tolerantly.
   const FALLBACK_STATE = /\[\s*3\s*,\s*null\s*,\s*4\s*\]/;
   const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
-  // 服务端错误码语义（社区实测，见 upstream issues #87/#91/#97/#101）
+  // Server-side status codes, as reported by upstream issues #87 / #91 / #97 / #101
   const ERR_MEANING = {
-    3: "参数格式正确但值无效（PLT/dsh 不匹配或已过期）",
-    9: "PLT 有效但与当前会话上下文不配对（需用同一次二维码流程的 PLT）",
-    13: "payload 为空或首参为 null（缺少必需的 PLT）"
+    3: "well-formed but invalid value (PLT/dsh mismatched or expired)",
+    9: "PLT is valid but does not pair with the current session context",
+    13: "empty payload or null first argument (the required PLT is missing)"
   };
 
+  // A verification link candidate. Group 3 is the relative form, which needs extra care: see findQrUrl.
+  const CANDIDATE_RE = new RegExp(
+    "(https://accounts\\.google\\.com/devicephoneverification/(?:begin|initiate)\\?[^\"'\\s<>\\\\]+)" +
+    "|((?:https://)?g\\.co/verify/[A-Za-z0-9_-]+(?:\\?[^\"'\\s<>\\\\]+)?)" +
+    "|(/?devicephoneverification/(?:begin|initiate)\\?[^\"'\\s<>\\\\]+)",
+    "g"
+  );
+
+  // Characters that may precede a genuine relative link: quotes, whitespace, tag and list delimiters.
+  const RELATIVE_LINK_BOUNDARY = /["'\s<>=(),;[\]{}]/;
+
   function decodeUrlText(text) {
-    // Google 把验证链接塞在 JS 字符串里时，引号/& 常被转义成 &amp; / &quot; / & 等；
-    // 必须把引号也解出来，否则 "...&quot;,true]" 这种尾巴会被当成 URL 的一部分。
+    // When Google embeds a verification link inside a JS string, quotes and ampersands arrive escaped
+    // as &amp; / &quot; / &. Quotes have to be decoded too, otherwise a tail such as
+    // "...&quot;,true]" is treated as part of the URL.
     let out = String(text || "");
     for (let i = 0; i < 2; i++) {
       out = out
@@ -58,18 +70,24 @@
   }
 
   function findQrUrl(text) {
-    const candidates = decodeUrlText(text).match(
-      /https:\/\/accounts\.google\.com\/devicephoneverification\/(?:begin|initiate)\?[^"'\s<>\\]+|(?:https:\/\/)?g\.co\/verify\/[A-Za-z0-9_-]+(?:\?[^"'\s<>\\]+)?|\/?devicephoneverification\/(?:begin|initiate)\?[^"'\s<>\\]+/g
-    ) || [];
-    for (const candidate of candidates) {
-      const url = normalizeQrUrl(candidate);
+    const decoded = decodeUrlText(text);
+    for (const match of decoded.matchAll(CANDIDATE_RE)) {
+      // A bare path is accepted only where a link can actually start. Without this check the path
+      // inside https://evil.com/devicephoneverification/begin?... would be rewritten onto
+      // accounts.google.com, letting page content choose the query of a credentialed Google request.
+      if (match[3] !== undefined && match.index > 0) {
+        if (!RELATIVE_LINK_BOUNDARY.test(decoded[match.index - 1])) continue;
+      }
+      const url = normalizeQrUrl(match[0]);
       if (url) return url;
     }
     return null;
   }
 
-  // 超时覆盖读取响应正文，避免面板永久停在某个阶段；错误里不暴露验证链接的参数。
-  // 网络层瞬时失败（代理抖动 / service worker 刚被唤醒）重试一次，这是 "Failed to fetch" 的主要来源。
+  // Bound the time spent reading a response body so the panel cannot sit on a stage forever.
+  // Error messages deliberately omit the URL, which carries the verification parameters.
+  // A transient network failure (proxy hiccup, service worker just woken) is retried once: that is
+  // where most "Failed to fetch" reports come from.
   async function fetchText(url, options, label) {
     let lastReason = "";
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -81,21 +99,22 @@
         return { text: await response.text(), url: response.url, status: response.status };
       } catch (e) {
         const aborted = controller.signal.aborted;
-        lastReason = aborted ? "请求超时（20 秒）" : ((e && e.message) || String(e));
-        // 超时和 HTTP 错误码是确定性失败，重试没有意义；只重试网络层异常
+        lastReason = aborted ? "request timed out after 20s" : ((e && e.message) || String(e));
+        // Timeouts and HTTP status codes are deterministic failures; only network exceptions are retried.
         const retryable = !aborted && !/^HTTP \d+$/.test(lastReason) && attempt === 1;
-        if (!retryable) throw new Error(label + "：" + lastReason);
+        if (!retryable) throw new Error(label + ": " + lastReason);
         await new Promise((r) => setTimeout(r, 700));
       } finally {
         clearTimeout(timer);
       }
     }
-    throw new Error(label + "：" + lastReason);
+    throw new Error(label + ": " + lastReason);
   }
 
-  // g.co/verify/<code> 就是 accounts.google.com/shorturl?ns=1&sc=<code> 的短链；
-  // 这个映射是 Google 自己 302 出来的。换成同源地址后，页面里的 content script 也能直接展开，
-  // 不再依赖 service worker 的跨域 fetch（某些环境下会被 CORS 拦成 "Failed to fetch"）。
+  // g.co/verify/<code> is the short form of accounts.google.com/shorturl?ns=1&sc=<code>; the mapping
+  // is Google's own 302. Rewritten to the same origin, the content script can expand it itself
+  // instead of relying on a cross-origin fetch from the service worker, which some environments
+  // block with a CORS error that surfaces as "Failed to fetch".
   function shortUrlToAccounts(url) {
     const normalized = normalizeQrUrl(url);
     if (!normalized) return null;
@@ -107,55 +126,58 @@
       (parsed.search ? "&" + parsed.search.slice(1) : "");
   }
 
-  // 同源展开短链：只在 accounts.google.com 页面里的 content script 中可用
+  // Same-origin expansion, available only to the content script running on accounts.google.com
   async function expandShortLink(url) {
     const sameOrigin = shortUrlToAccounts(url);
-    if (!sameOrigin) throw new Error("不是 g.co/verify 短链，无法同源展开");
-    const { text, url: finalUrl } = await fetchText(sameOrigin, { credentials: "include" }, "展开 g.co 短链");
+    if (!sameOrigin) throw new Error("not a g.co/verify short link, cannot expand same-origin");
+    const { text, url: finalUrl } = await fetchText(sameOrigin, { credentials: "include" }, "expand g.co short link");
     const redirectTarget = normalizeQrUrl(finalUrl);
     if (redirectTarget) return redirectTarget;
     const pageLink = findQrUrl(text);
     if (pageLink) return pageLink;
-    throw new Error("短链页面里没有 Google 验证地址（页面长度 " + text.length +
-      "）—— 二维码可能已过期或已被扫过，请刷新验证页重新生成");
+    throw new Error("the short link page holds no Google verification address (" + text.length +
+      " bytes) — the QR code has probably expired or has already been scanned; refresh the " +
+      "verification page to get a new one");
   }
 
   // ---------------------------------------------------------------------------
-  // 参数提取
+  // Parameter extraction
   // ---------------------------------------------------------------------------
 
-  // TL：多级回退，兼容 Google 页面改版。
-  // 页面 URL 上的 TL 参数是最可靠的来源（v1.1.0 完全没读它，这是 issue #87/#91/#97/#101 的主因）。
+  // TL, with several fallbacks so a Google redesign does not break everything at once.
+  // The TL parameter on the page URL is the most reliable source; v1.1.0 never read it, which is
+  // the main cause of upstream issues #87 / #91 / #97 / #101.
   function extractTl(html, tlFromPage) {
-    if (tlFromPage) return { tl: tlFromPage, from: "页面 URL 的 TL 参数" };
+    if (tlFromPage) return { tl: tlFromPage, from: "the TL parameter on the page URL" };
 
-    // 新版：AF_dataServiceRequests = {'ds:0': {id:'O6uebe', request:["AKgnsbvK..."]}}
+    // Current pages: AF_dataServiceRequests = {'ds:0': {id:'O6uebe', request:["AKgnsbvK..."]}}
     let m = html.match(/AF_dataServiceRequests\s*=\s*\{\s*['"]ds:0['"]\s*:\s*\{[^}]*request\s*:\s*\[\s*"([^"]+)"/);
     if (m) return { tl: m[1], from: "AF_dataServiceRequests.ds:0.request" };
 
-    // 旧版：key:'ds:0' ... data:["..."]
+    // Older pages: key:'ds:0' ... data:["..."]
     m = html.match(/key:\s*['"]ds:0['"][^}]*?data:\s*\[\s*"([^"]+)"/);
-    if (m) return { tl: m[1], from: "ds:0.data（旧版）" };
+    if (m) return { tl: m[1], from: "ds:0.data (legacy)" };
 
     m = html.match(/ADG-[A-Za-z0-9_-]+/);
-    if (m) return { tl: m[0], from: "ADG- 前缀" };
+    if (m) return { tl: m[0], from: "an ADG- prefixed token" };
 
     m = html.match(/"TL"\s*:\s*"([^"]+)"/);
     if (m) return { tl: m[1], from: "WIZ_global_data.TL" };
 
-    return { tl: "", from: "未找到" };
+    return { tl: "", from: "not found" };
   }
 
-  // 页面声明的 ds:0 RPC ID（Google 会更换，不能像 v1.1.0 那样硬编码 MypxBd）
+  // The ds:0 RPC id declared by the page. Google changes it, so it cannot be hard-coded to MypxBd.
   function extractRpcId(html) {
     const m = html.match(/AF_dataServiceRequests\s*=\s*\{\s*['"]ds:0['"]\s*:\s*\{[^}]*id\s*:\s*['"]([^'"]+)['"]/);
     return m ? m[1] : "";
   }
 
-  // 关键：区分两种 token
-  //   plt = devicephoneverification/begin URL 里的 ~162 字符长 token，新版 ds:0 RPC 首参必须是它
-  //   TL  = 页面 URL 上的 ~64 字符 token，只用于 batchexecute 的 query 参数
-  // 混用会让 RPC 回错误码 3（参数格式正确但值无效）。
+  // Two different tokens, easily confused:
+  //   plt — the ~162 character token in the devicephoneverification/begin URL; the first argument
+  //         of the current ds:0 RPC must be this one
+  //   TL  — the ~64 character token on the page URL, used only as a batchexecute query parameter
+  // Passing one where the other belongs is what returns status 3.
   function isPltLike(s) {
     return typeof s === "string" && s.length >= 120;
   }
@@ -169,12 +191,12 @@
         return fromUrl[1];
       }
     }
-    // begin URL 里没有 plt（少见）：从已经取回的页面 HTML 里找，不额外发请求
+    // Rarely the begin URL carries no plt: take it from the page already fetched, without a new request.
     const embedded = decodeUrlText(html || "").match(/plt=([A-Za-z0-9_-]{120,})/);
     return embedded ? embedded[1] : "";
   }
 
-  // f.sid / bl 是 batchexecute 的实际必需参数，v1.1.0 完全没有传
+  // f.sid and bl are required batchexecute parameters that v1.1.0 never sent.
   function extractSessionParams(html) {
     return {
       fsid: (html.match(/"FdrFJe":"([^"]+)"/) || [])[1] || "",
@@ -182,7 +204,7 @@
     };
   }
 
-  // 从验证页 HTML 里抠出 batchexecute 需要的参数；缺失时把缺了哪些一并报出来
+  // Pull everything batchexecute needs out of the verification page, reporting what is missing.
   function extractTokens(html, options) {
     const opts = options || {};
     const page = String(html || "");
@@ -203,25 +225,27 @@
       tl,
       tlFrom: from,
       plt,
-      pltFrom: plt ? (extractPlt(opts.qrUrl, "") ? "begin URL" : (isPltLike(tl) ? "TL（plt 形态）" : "页面内嵌")) : "未找到",
+      pltFrom: plt
+        ? (extractPlt(opts.qrUrl, "") ? "the begin URL" : (isPltLike(tl) ? "TL (plt shaped)" : "the page body"))
+        : "not found",
       rpcId: extractRpcId(page),
       ...extractSessionParams(page),
       missing
     };
   }
 
-  // 解析服务端错误码：[["wrb.fr","RPC",null,null,null,[3],"generic"]]
+  // Parse the server status out of [["wrb.fr","RPC",null,null,null,[3],"generic"]]
   function parseRpcStatus(text) {
     const m = String(text || "").match(/\[(\d+)\],"generic"/);
     return m ? Number(m[1]) : null;
   }
 
   function describeRpcStatus(status) {
-    return ERR_MEANING[status] || "未知错误";
+    return ERR_MEANING[status] || "unknown error";
   }
 
   // ---------------------------------------------------------------------------
-  // 降级主流程
+  // The downgrade chain
   // ---------------------------------------------------------------------------
   async function downgrade(qrUrl, onStage, options) {
     const opts = options || {};
@@ -231,22 +255,22 @@
       } catch (e) {}
     };
 
-    stage("读取验证页");
-    const { text: html } = await fetchText(qrUrl, { credentials: "include" }, "读取验证页");
+    stage("reading the verification page");
+    const { text: html } = await fetchText(qrUrl, { credentials: "include" }, "read the verification page");
 
-    stage("解析 SNlM0e / Qzxixc / TL");
+    stage("parsing SNlM0e / Qzxixc / TL");
     const t = extractTokens(html, { tlFromPage: opts.tlFromPage, qrUrl });
     if (t.missing.length) {
       throw new Error(
-        "验证页缺少 " + t.missing.join(" / ") + "（页面长度 " + html.length + "）" +
-        "；常见原因：页面还没加载完就点了、会话已失效，或 Google 换了字段名"
+        "the verification page is missing " + t.missing.join(" / ") + " (" + html.length + " bytes); " +
+        "usually the page had not finished loading, the session has expired, or Google renamed the field"
       );
     }
 
     const callRpc = async (rpcid, payload, sourcePath) => {
       const q = new URLSearchParams({ rpcids: rpcid, "source-path": sourcePath, hl: "en", rt: "c" });
       if (t.tl) q.set("tl", t.tl);
-      // 只在页面真的给了这两个参数时才带上，避免发空值
+      // Only sent when the page actually provided them, rather than as empty values.
       if (t.fsid) q.set("f.sid", t.fsid);
       if (t.bl) q.set("bl", t.bl);
       const url = ACCOUNTS + "devicephoneverification/_/DevicePhoneVerificationUi/data/batchexecute?" + q.toString();
@@ -264,8 +288,9 @@
     };
 
     // ---- SelectNextVerificationMethod -> consent -------------------------
-    // 页面声明的 ds:0 ID 优先（Google 已从 MypxBd 换到 O6uebe 等），MypxBd 兜底。
-    // 不同 RPC 的 payload 形状不同：MypxBd 是 9 元组、首参 tl；新版 ds:0 首参必须是 plt。
+    // The id declared by the page wins (Google moved from MypxBd to O6uebe and others), with MypxBd
+    // as the fallback. The payload shape differs: MypxBd takes a 9-tuple led by TL, while the
+    // current ds:0 RPC must be led by plt.
     const initIds = t.rpcId && t.rpcId !== "MypxBd" ? [t.rpcId, "MypxBd"] : ["MypxBd"];
     const initErrors = [];
     let initOk = false;
@@ -288,15 +313,15 @@
           if (!best || res.status < best.status) best = res;
         }
         if (best && best.status === null) { initOk = true; break; }
-        const extra = id !== "MypxBd" && !t.plt ? "；未取得 plt" : "";
-        initErrors.push(id + "=" + best.status + "(" + describeRpcStatus(best.status) + extra + ")");
+        const extra = id !== "MypxBd" && !t.plt ? ", no plt available" : "";
+        initErrors.push(id + "=" + best.status + " (" + describeRpcStatus(best.status) + extra + ")");
       } catch (e) {
-        initErrors.push(id + "=异常(" + ((e && e.message) || String(e)) + ")");
+        initErrors.push(id + "=threw (" + ((e && e.message) || String(e)) + ")");
       }
     }
 
-    // ---- consent 取 UUID -------------------------------------------------
-    // 三种参数组合，任一命中即可（Google 对 plt 的要求随版本变化）
+    // ---- consent, for the UUID -------------------------------------------
+    // Three parameter shapes, first hit wins: what Google expects for plt varies by version.
     const pltForConsent = t.plt || t.tl;
     const consentVariants = [
       "flow=browser&plt&dsh=" + encodeURIComponent(t.dsh) + "&hl=en&tl=" + encodeURIComponent(t.tl),
@@ -307,11 +332,11 @@
     let rid = "";
     let lastConsent = null;
     for (let i = 0; i < consentVariants.length && !rid; i++) {
-      stage("取 consent 里的 UUID" + (i ? "（第 " + (i + 1) + " 种参数）" : ""));
+      stage("reading consent for the UUID" + (i ? " (parameter set " + (i + 1) + ")" : ""));
       const { text: consentHtml, status } = await fetchText(
         ACCOUNTS + "devicephoneverification/consent?" + consentVariants[i],
         { credentials: "include" },
-        "读取 consent 页面"
+        "read the consent page"
       );
       const uuid = consentHtml.match(UUID_RE);
       lastConsent = {
@@ -325,17 +350,17 @@
 
     if (!rid) {
       const hint = initOk
-        ? "init RPC 已成功但 consent 仍拒绝，Google 可能调整了 consent 的准入条件"
-        : "init RPC 全部失败：" + (initErrors.join("；") || "无") + "。页面声明的 RPC ID: " + (t.rpcId || "无");
+        ? "the init RPC succeeded but consent still refused; Google may have changed what consent requires"
+        : "every init RPC failed: " + (initErrors.join("; ") || "none") + ". RPC id declared by the page: " + (t.rpcId || "none");
       const err = new Error(
-        "consent 没有返回 UUID（第 " + lastConsent.variant + " 种参数：HTTP " + lastConsent.status +
-        "，" + lastConsent.bytes + " 字节，errorHasStatus=" + lastConsent.hasErr + "）。" + hint
+        "consent returned no UUID (parameter set " + lastConsent.variant + ": HTTP " + lastConsent.status +
+        ", " + lastConsent.bytes + " bytes, errorHasStatus=" + lastConsent.hasErr + "). " + hint
       );
       err.detail = { initOk, initErrors, rpcId: t.rpcId, consent: lastConsent, tlFrom: t.tlFrom, pltFrom: t.pltFrom };
       throw err;
     }
 
-    // ---- 注入 [3,null,4]（非 Android 设备回退短信/语音）--------------------
+    // ---- inject [3,null,4]: non-Android devices fall back to SMS/voice ----
     const modIds = t.rpcId && t.rpcId !== "YDtwf" ? ["YDtwf", t.rpcId] : ["YDtwf"];
     let ydResp = "";
     let modStatus = null;

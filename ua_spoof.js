@@ -1,6 +1,8 @@
 (() => {
-  // 仅在降级链路内伪装 navigator 为 iPad Mini，原生登录/Cloud Shell/OAuth 会话保持真实环境
-  // 不篡改 window.innerWidth / innerHeight，避免触发 Google Closure 布局重绘导致页面重置
+  // Present navigator as an iPad Mini only inside the downgrade chain; ordinary sign-in, Cloud
+  // Shell and OAuth sessions keep the real environment.
+  // window.innerWidth / innerHeight are left alone: changing them makes Google's Closure layout
+  // repaint and resets the page.
   if (!(
     /[?&]idv_xdevice=1(&|$)/.test(location.search) ||
     location.pathname.startsWith("/uplevelingstep/") ||

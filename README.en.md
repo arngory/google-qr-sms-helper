@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Manifest-V3-1a73e8?style=flat-square&logo=googlechrome&logoColor=white" alt="Manifest V3" />
-  <img src="https://img.shields.io/badge/Version-1.2.0-34a853?style=flat-square" alt="Version 1.2.0" />
+  <img src="https://img.shields.io/badge/Version-1.2.1-34a853?style=flat-square" alt="Version 1.2.1" />
   <img src="https://img.shields.io/badge/License-MIT-fbbc04?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/badge/Platform-Chrome%20%7C%20Edge%20%7C%20Brave-ea4335?style=flat-square" alt="Platform" />
 </p>
@@ -40,7 +40,7 @@ This extension **does not bypass verification itself**. It only asks Google to s
 ## 📦 1. Installation
 
 ### Option 1: Download the release archive (recommended)
-1. Go to the **[Releases page](https://github.com/arngory/google-qr-sms-helper/releases/latest)**, download `google-qr-sms-helper-v1.2.0.zip`, and extract it to a local folder.
+1. Go to the **[Releases page](https://github.com/arngory/google-qr-sms-helper/releases/latest)**, download `google-qr-sms-helper-v1.2.1.zip`, and extract it to a local folder.
 2. Open Chrome / Edge / Brave and go to `chrome://extensions/`.
 3. Turn on **Developer mode** (top-right).
 4. Click **Load unpacked** (top-left) and select the folder you extracted.
@@ -51,6 +51,8 @@ git clone https://github.com/arngory/google-qr-sms-helper.git
 ```
 Then enable Developer mode at `chrome://extensions/`, click **Load unpacked**, and select the `google-qr-sms-helper` directory.
 
+> The interface follows your browser language: English by default, Chinese on Chinese browsers.
+>
 > Requires Chrome / Edge **88+**. In-page QR decoding uses the browser's native `BarcodeDetector`,
 > which is **usually unavailable on Chrome for Linux**. There the extension falls back to pulling the
 > verification link straight out of the page HTML, which normally still works.
@@ -63,7 +65,28 @@ Then enable Developer mode at `chrome://extensions/`, click **Load unpacked**, a
 > **Essential prerequisite:** do **not** start the downgrade from a QR page opened by a third-party client (such as the Antigravity / Gemini Code Assist authorization page) — its `continue` parameter contains nested redirects and Google will push you back to the QR code.
 > **First open Google Cloud Console and trigger the native `Verify` dialog through Cloud Shell.** Once you pass SMS verification there, your account is unlocked globally and tools like Antigravity will sign in normally.
 
-### Step 1: Open Cloud Console and trigger Cloud Shell verification
+### Fastest path: the guided run (new in v1.2.1)
+
+Click the extension icon in the toolbar, then **Start guided run**. The extension does the opening moves for you:
+
+1. opens Google Cloud Console;
+2. clicks the Cloud Shell terminal icon, waits for the `Verify` dialog and clicks it;
+3. runs the downgrade on the QR page and lands on the verification method page.
+
+**There the run stops and disarms itself.** Choosing "Text message", entering your phone number and
+typing the 6-digit code are not automated — they are yours to do. The popup shows a four-step
+checklist with where you are and what is needed next.
+
+When verification is finished, open the popup again and click **Restore desktop environment**.
+
+> If the run stalls — say Google shows no Verify dialog this time — the popup says so plainly, and
+> you can fall back to the manual steps below.
+
+---
+
+### Manual steps
+
+#### Step 1: Open Cloud Console and trigger Cloud Shell verification
 1. Sign in to the Google account you need to verify and open **[https://console.cloud.google.com/](https://console.cloud.google.com/)**.
 2. Click the **Activate Cloud Shell** terminal icon `[>_]` in the top-right navigation bar (or use the **`1. Auto-click the Cloud Shell terminal icon`** button in the extension's floating panel).
 3. In the `Verify your account` dialog at the bottom, click the blue **`Verify`** button:
@@ -74,7 +97,7 @@ Then enable Developer mode at `chrome://extensions/`, click **Load unpacked**, a
 
 ---
 
-### Step 2: Click "one-click downgrade to the SMS selection page"
+#### Step 2: Click "one-click downgrade to the SMS selection page"
 1. After clicking `Verify`, Google shows the QR verification page (`/v3/signin/challenge/iap/qrcode`).
 2. Once the QR image has loaded, click **"⚡ 一键降级到短信选择框"** in the floating panel at the bottom-right:
    - the extension first reads the verification link directly from the page, and only falls back to native `BarcodeDetector` decoding if that fails;
@@ -85,7 +108,7 @@ Then enable Developer mode at `chrome://extensions/`, click **Load unpacked**, a
 
 ---
 
-### Step 3: Choose "Text message" and enter your phone number
+#### Step 3: Choose "Text message" and enter your phone number
 1. You land on the verification method selection page (`/uplevelingstep/selection`). Select **Text message (SMS)** (or a voice call) and continue.
 2. Enter your phone number and request the code.
 3. Enter the 6-digit `G-xxxxxx` code and click **Next** to finish verification.
@@ -168,13 +191,15 @@ google-qr-sms-helper/
 ├── tests/                         # node --test, no third-party dependencies
 │   ├── compat.test.cjs            # QR extraction / short links / timeouts
 │   ├── local-fixes.test.cjs       # Same-origin short links / HTML entities
-│   └── protocol.test.cjs          # TL / plt / RPC ID / error codes / consent fallback
+│   ├── protocol.test.cjs          # TL / plt / RPC id / error codes / URL validation
+│   └── flow.test.cjs              # Guided-run state machine
+├── _locales/                      # UI translations: en (default) / zh_CN
 ├── manifest.json                  # Chrome Extension Manifest V3
 ├── qr-core.js                     # Shared core: token extraction + RPC chain
 ├── background.js                  # DNR header rule switch + cross-origin short-link fallback
 ├── content.js                     # Floating panel + QR detection + redirect
 ├── ua_spoof.js                    # Main-world navigator alignment (downgrade flow only)
-├── popup.html / popup.js          # Toolbar popup: UA spoofing state and switch
+├── popup.html / popup.js          # Toolbar popup: guided-run checklist + UA switch
 ├── CHANGELOG.md
 └── LICENSE                        # MIT
 ```
@@ -207,7 +232,18 @@ v1.2.0 merges community pull requests that were **opened upstream but never merg
 | [#71](https://github.com/havenicec/google-qr-sms-helper/pull/71) | English README |
 | [#94](https://github.com/havenicec/google-qr-sms-helper/pull/94) | Read TL from the page URL, dynamic RPC ID, separate `plt`/`TL`, `f.sid`/`bl`, error-code semantics, manual jump and copyable diagnostics |
 
-This fork additionally adds extension icons and a toolbar popup switch, `protocol.test.cjs` (14 protocol-level tests), a build script and a release workflow, plus the risk notice above.
+This fork additionally adds extension icons and a toolbar popup, the guided run, UI translations
+(English by default, Chinese available), 50 tests, a build script and a release workflow, plus the
+risk notice above.
+
+**Hardening in v1.2.1:**
+
+- Permissions cut from four to two: `chrome.scripting` is never called, and rewriting request
+  headers only needs `declarativeNetRequestWithHostAccess`.
+- Text on the page shaped like `https://evil.com/devicephoneverification/begin?…` used to have its
+  path fragment glued onto `accounts.google.com`; a bare path is now accepted only where a link can
+  actually start.
+- Every third-party GitHub Action in CI is pinned to a commit SHA.
 
 A few things were adjusted rather than taken verbatim:
 
