@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Manifest-V3-1a73e8?style=flat-square&logo=googlechrome&logoColor=white" alt="Manifest V3" />
-  <img src="https://img.shields.io/badge/Version-1.2.4-34a853?style=flat-square" alt="Version 1.2.4" />
+  <img src="https://img.shields.io/badge/Version-1.2.5-34a853?style=flat-square" alt="Version 1.2.5" />
   <img src="https://img.shields.io/badge/License-MIT-fbbc04?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/badge/Platform-Chrome%20%7C%20Edge%20%7C%20Brave-ea4335?style=flat-square" alt="Platform" />
 </p>
@@ -40,7 +40,7 @@ This extension **does not bypass verification itself**. It only asks Google to s
 ## 📦 1. Installation
 
 ### Option 1: Download the release archive (recommended)
-1. Go to the **[Releases page](https://github.com/arngory/google-qr-sms-helper/releases/latest)**, download `google-qr-sms-helper-v1.2.4.zip`, and extract it to a local folder.
+1. Go to the **[Releases page](https://github.com/arngory/google-qr-sms-helper/releases/latest)**, download `google-qr-sms-helper-v1.2.5.zip`, and extract it to a local folder.
 2. Open Chrome / Edge / Brave and go to `chrome://extensions/`.
 3. Turn on **Developer mode** (top-right).
 4. Click **Load unpacked** (top-left) and select the folder you extracted.
@@ -151,6 +151,16 @@ carry a `continue` that points back where you came from, so the downgrade bounce
 The easiest manual trigger is to open **https://shell.cloud.google.com/?show=terminal** directly — that is what
 the panel's "Open Cloud Shell in its own tab" button does — and click Verify there. On that page the prompt is
 an ordinary document rather than a cross-origin frame, so the extension can also click it for you.
+
+### Q0.3: Cloud Shell just opens a terminal and never asks to verify
+That means **this account is not being challenged right now** — it is not a fault in the extension. Cloud Shell
+asks about once per account: if you (or an earlier attempt) already passed its verification, it will never ask
+again.
+
+Step 1 then has nothing to do, and no extension can conjure a verification that Google is not asking for. What
+does work: **trigger the check the way Google actually asks you** — for example by signing in to the account on
+another device or session. When the QR page appears, the panel shows up and takes over the downgrade; the
+guided run deliberately stays armed in this case instead of ending.
 
 ### Q1: "验证页缺少 SNlM0e / Qzxixc / TL" (the verification page is missing these tokens)
 The most frequent upstream error ([#87](https://github.com/havenicec/google-qr-sms-helper/issues/87), [#91](https://github.com/havenicec/google-qr-sms-helper/issues/91), [#97](https://github.com/havenicec/google-qr-sms-helper/issues/97), [#101](https://github.com/havenicec/google-qr-sms-helper/issues/101)). v1.1.0 recognised only one page layout and broke whenever Google changed it. v1.2.0 resolves TL in this order:
@@ -269,7 +279,7 @@ v1.2.0 merges community pull requests that were **opened upstream but never merg
 | [#94](https://github.com/havenicec/google-qr-sms-helper/pull/94) | Read TL from the page URL, dynamic RPC ID, separate `plt`/`TL`, `f.sid`/`bl`, error-code semantics, manual jump and copyable diagnostics |
 
 This fork additionally adds extension icons and a toolbar popup, the guided run, UI translations
-(English by default, Chinese available), 65 tests, a build script and a release workflow, plus the
+(English by default, Chinese available), 66 tests, a build script and a release workflow, plus the
 risk notice above.
 
 **Hardening in v1.2.1:**

@@ -18,6 +18,7 @@ const STAGE_STEP = {
   await_shell: 1,
   await_verify: 1,
   verify_clicked: 1,
+  no_challenge: 1,
   no_verify: 1,
   qr_page: 2,
   downgrading: 2,
@@ -50,6 +51,7 @@ function describeStage(f) {
     // Cloud Shell frame"), and it says more than the generic stage name.
     case "await_verify": return f.detail || t("stageAwaitVerify");
     case "verify_clicked": return t("stageVerifyClicked");
+    case "no_challenge": return t("stageNoChallenge");
     case "no_verify": return t("stageNoVerify");
     case "qr_page": return t("stageQrPage");
     case "downgrading": return t("stageDowngrading", [f.detail || t("stageWaiting")]);

@@ -232,6 +232,9 @@
   "stageIdle": {
     "message": "Not started. Sign in to the Google account you want to verify first."
   },
+  "stageNoChallenge": {
+    "message": "Cloud Shell did not ask for verification. Still armed: open the page where Google shows you the QR code and it will be downgraded automatically."
+  },
   "stageNoVerify": {
     "message": "No Verify dialog appeared. Google is not asking for verification in this tab."
   },
@@ -319,6 +322,9 @@
   },
   "statusShellFrameWatching": {
     "message": "The Cloud Shell frame is loading and is being watched for the Verify prompt. Google renders it inside an embedded frame, which can stall — if nothing happens in a minute, click Verify yourself, or use “Open Cloud Shell in its own tab” below, where the prompt is an ordinary page."
+  },
+  "statusShellNoChallenge": {
+    "message": "Cloud Shell opened a terminal and never asked for verification, so there is nothing to downgrade here. It asks about once per account: an account that has verified before is not asked again. The run stays armed — trigger the check the way Google actually asks you, and the QR page will be downgraded automatically when it appears."
   },
   "statusStage": {
     "message": "… $STAGE$",

@@ -82,6 +82,27 @@
     return buttons;
   }
 
+  // Cloud Shell asks for identity verification roughly once per account. When it does not ask,
+  // the frame simply boots a terminal — these are the controls a real report showed in that case,
+  // and recognising them is what separates "no challenge" from "still loading".
+  const TERMINAL_MARKERS = [
+    '[aria-label*="Terminal settings" i]',
+    '[aria-label*="Open a new tab" i]',
+    '[aria-label*="Close Terminal" i]',
+    '[aria-label*="Web Preview" i]',
+    '[aria-label*="Session information" i]'
+  ];
+  const TERMINAL_UP = { terminal: true };
+
+  function terminalUp() {
+    if (!D) return false;
+    for (const selector of TERMINAL_MARKERS) {
+      const el = D.deepQuery(selector);
+      if (el && D.isVisible(el)) return true;
+    }
+    return false;
+  }
+
   // The Cloud Shell panel renders its contents in a cross-origin frame. Returns that frame's src
   // when one is on the page, so a failure to find Verify names the real reason.
   function shellFrameSrc() {
@@ -411,6 +432,8 @@
       // Deliberately not a terminal stage: the frame agent or the user still finishes step 1,
       // and the run must stay armed so the QR page is picked up when it loads.
       report("await_verify", statusEl.textContent);
+      // The frame cannot write to this panel across origins, so mirror what it concludes.
+      watchFrameOutcome();
       return;
     }
 
@@ -470,8 +493,9 @@
     dlog("frame-ready", { host: location.hostname, page: D && D.page(), armed: Boolean(armed) });
     // The console's own utility frames (bscframe, pangolin) never hold the prompt, and four
     // agents each waiting three minutes in them would bury the report. Only the Cloud Shell
-    // frame is worth watching.
+    // frame is worth watching — and not its blank OAuth helper frames either.
     if (!isShellHost || !armed) return;
+    if (location.pathname.startsWith("/blank/")) return;
 
     // Three minutes of silence is indistinguishable from a broken agent, so say what the frame
     // holds while waiting: this is the inventory that will name the real Verify control.
@@ -497,8 +521,28 @@
     }, 10000);
 
     const verify = await (D
-      ? D.waitFor(findVerifyButton, { timeout: VERIFY_TIMEOUT_MS, every: 1000 })
+      ? D.waitFor(() => findVerifyButton() || (terminalUp() ? TERMINAL_UP : null),
+                  { timeout: VERIFY_TIMEOUT_MS, every: 1000 })
       : Promise.resolve({ el: findVerifyButton(), waitedMs: 0 }));
+
+    // The terminal is up. Give a prompt that renders just after it a short grace period, then
+    // stop waiting: three more minutes would not produce a dialog this account is not being
+    // shown. Cloud Shell asks once per account, and an account already verified is never asked.
+    if (verify.el === TERMINAL_UP) {
+      const late = await D.waitFor(findVerifyButton, { timeout: 20000, every: 1000 });
+      if (!late.el) {
+        clearInterval(ticker);
+        dlog("shell-no-challenge", {
+          host: location.hostname,
+          waitedMs: verify.waitedMs + late.waitedMs,
+          controls: D ? D.inventory().slice(0, 15) : []
+        });
+        report("no_challenge", location.hostname);
+        return;
+      }
+      verify.el = late.el;
+      verify.waitedMs += late.waitedMs;
+    }
     clearInterval(ticker);
 
     if (!verify.el) {
@@ -521,6 +565,27 @@
     });
     verify.el.click();
     report("verify_clicked", location.hostname);
+  }
+
+  // Poll the run state so the panel can report what the Cloud Shell frame found, including the
+  // case where Cloud Shell never asks for verification at all.
+  function watchFrameOutcome() {
+    if (!hasRuntime) return;
+    let polls = 0;
+    const timer = setInterval(async () => {
+      polls += 1;
+      if (polls > 80) { clearInterval(timer); return; }
+      const st = await sendToBackground({ action: "getState" }).catch(() => null);
+      const stage = st && st.flow && st.flow.stage;
+      if (stage === "no_challenge") {
+        clearInterval(timer);
+        statusEl.textContent = t("statusShellNoChallenge");
+        copyBtn.style.display = "inline-block";
+        lastError = buildLocalReport("shell-no-challenge", null, { stage });
+      } else if (stage === "qr_page" || stage === "selection" || stage === "verify_clicked") {
+        clearInterval(timer);
+      }
+    }, 3000);
   }
 
   // A report the user can paste even when the popup is not open.

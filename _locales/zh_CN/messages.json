@@ -230,6 +230,9 @@
   "stageIdle": {
     "message": "尚未开始。请先登录需要验证的 Google 账号。"
   },
+  "stageNoChallenge": {
+    "message": "Cloud Shell 没有要求验证。仍在待命：打开 Google 给你看二维码的那个页面，降级会自动进行。"
+  },
   "stageNoVerify": {
     "message": "没有出现 Verify 弹窗，这个标签页里 Google 没有要求验证。"
   },
@@ -317,6 +320,9 @@
   },
   "statusShellFrameWatching": {
     "message": "Cloud Shell 框架正在加载，扩展已在其中等待 Verify 提示。Google 把它放在内嵌框架里，有时会卡住 —— 一分钟内没有反应就自己点 Verify，或者用下面的「在独立标签页中打开 Cloud Shell」，那里提示就是普通页面。"
+  },
+  "statusShellNoChallenge": {
+    "message": "Cloud Shell 直接开出了终端，根本没有要求验证，所以这里没有可降级的东西。它大约每个账号只问一次：验证过的账号不会再被问。引导流程仍处于待命状态 —— 按 Google 实际要求你的方式触发验证，二维码页一出现就会被自动降级。"
   },
   "statusStage": {
     "message": "… $STAGE$",

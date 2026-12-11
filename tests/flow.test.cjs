@@ -188,3 +188,15 @@ test("every string the UI asks for exists in both locales", () => {
     assert.ok(zh[key] && zh[key].message, "missing in zh_CN: " + key);
   }
 });
+
+test("a Cloud Shell that never asks for verification does not end the run", async () => {
+  // Cloud Shell asks about once per account. When it does not ask there is nothing to downgrade
+  // there, but the run must stay armed so a QR page reached any other way is still handled.
+  const bg = createBackground();
+  await bg.send({ action: "startFlow" });
+  const res = await bg.send({ action: "reportStage", stage: "no_challenge", detail: "shell.cloud.google.com" });
+  assert.equal(res.flow.stage, "no_challenge");
+  assert.equal(res.flow.armed, true);
+  const after = await bg.send({ action: "reportStage", stage: "qr_page" });
+  assert.equal(after.flow.armed, true, "the QR page must still be picked up afterwards");
+});
