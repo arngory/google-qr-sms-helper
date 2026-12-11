@@ -1,129 +1,71 @@
 {
-  "extName": {
-    "message": "Google QR to SMS Helper",
-    "description": "Extension name shown in the browser"
-  },
-  "extDesc": {
-    "message": "Turns Google's cross-device QR verification back into SMS verification. UA spoofing is off until you start a run, and can be switched off again at any time.",
-    "description": "Extension description"
-  },
-  "panelTitle": {
-    "message": "Google verification downgrade helper",
-    "description": "Title of the floating panel"
-  },
-  "panelConsoleIntro": {
-    "message": "Step 1: open Cloud Shell with the [>_] icon in the top-right corner, then click Verify. The button below does both.",
-    "description": "Panel text on Cloud Console"
-  },
-  "btnOpenCloudShell": {
-    "message": "1. Open Cloud Shell and click Verify"
-  },
-  "statusTerminalClicked": {
-    "message": "Terminal icon clicked, waiting for the Verify dialog…"
-  },
-  "statusVerifyClicked": {
-    "message": "Verify clicked."
-  },
-  "statusNoVerifyDialog": {
-    "message": "The terminal opened but no Verify dialog appeared — Google may not be asking for verification this time, or this account is already verified. Just use Cloud Shell."
-  },
-  "statusNoTerminalButton": {
-    "message": "Could not find the Cloud Shell button after waiting 30s — click the [>_] icon in the top-right corner yourself. Press “Copy error details” below: the report lists every button this page offered, which is what the selector needs to be fixed."
-  },
-  "statusQrWithTl": {
-    "message": "QR verification page detected, TL read from the URL ($TL$…).",
-    "placeholders": {
-      "tl": {
-        "content": "$1",
-        "example": "ADG-abc123"
-      }
-    }
-  },
-  "statusQrNoTl": {
-    "message": "QR verification page detected. The URL carries no TL parameter, so it will be taken from the page body."
-  },
-  "btnDowngrade": {
-    "message": "Downgrade to the SMS selection page"
-  },
-  "btnRetryDowngrade": {
-    "message": "Retry the downgrade"
-  },
-  "btnRestoreDesktop": {
-    "message": "Restore desktop environment"
-  },
-  "btnManualJump": {
-    "message": "Jump manually (skip the RPC)"
+  "btnCopied": {
+    "message": "Copied"
   },
   "btnCopyDiagnostics": {
     "message": "Copy error details"
   },
-  "btnCopied": {
-    "message": "Copied"
+  "btnDowngrade": {
+    "message": "Downgrade to the SMS selection page"
   },
-  "statusRestored": {
-    "message": "Desktop environment restored. Reload the page before trying again."
+  "btnManualJump": {
+    "message": "Jump manually (skip the RPC)"
   },
-  "statusManualJumping": {
-    "message": "Jumping to the selection page…"
+  "btnOpenCloudShell": {
+    "message": "1. Open Cloud Shell and click Verify"
   },
-  "statusDetecting": {
-    "message": "Detecting the QR code…"
+  "btnRestoreDesktop": {
+    "message": "Restore desktop environment"
   },
-  "statusExpandInline": {
-    "message": "Expanding the g.co short link (in page)…"
+  "btnRetryDowngrade": {
+    "message": "Retry the downgrade"
   },
-  "statusExpandBackground": {
-    "message": "Expanding the g.co short link (service worker)…"
+  "diagBtnClear": {
+    "message": "Clear"
   },
-  "statusInjecting": {
-    "message": "QR code read, injecting [3,null,4]…"
+  "diagBtnCopy": {
+    "message": "Copy report"
   },
-  "statusStage": {
-    "message": "… $STAGE$",
+  "diagBtnDisable": {
+    "message": "Stop recording"
+  },
+  "diagBtnEnable": {
+    "message": "Start recording"
+  },
+  "diagCopied": {
+    "message": "Report copied"
+  },
+  "diagEmpty": {
+    "message": "Nothing recorded yet — reproduce the problem first"
+  },
+  "diagHeading": {
+    "message": "Diagnostics"
+  },
+  "diagHint": {
+    "message": "The report lists which selectors were tried and what the page offered instead. Email addresses, long tokens and query strings are removed before anything is stored, but read it once before posting it in public."
+  },
+  "diagOff": {
+    "message": "Recording is OFF. Turn it on, reproduce the problem, then copy the report."
+  },
+  "diagOn": {
+    "message": "Recording is ON — $N$ events captured",
     "placeholders": {
-      "stage": {
+      "n": {
         "content": "$1",
-        "example": "RPC YDtwf"
+        "example": "12"
       }
     }
   },
-  "statusNoFallbackState": {
-    "message": "The server did not grant the fallback state$CODE$. You can try jumping manually.",
+  "errBackgroundFallback": {
+    "message": "$INLINE$; the service worker fallback failed too: $BACKGROUND$",
     "placeholders": {
-      "code": {
+      "inline": {
         "content": "$1",
-        "example": " (status 9: ...)"
-      }
-    }
-  },
-  "statusNoFallbackCode": {
-    "message": " (status $CODE$: $MEANING$)",
-    "placeholders": {
-      "code": {
-        "content": "$1",
-        "example": "9"
+        "example": "read the verification page: HTTP 403"
       },
-      "meaning": {
+      "background": {
         "content": "$2",
-        "example": "PLT is valid but ..."
-      }
-    }
-  },
-  "statusInjected": {
-    "message": "[3,null,4] injected (TL came from $SOURCE$). Opening the SMS verification page…",
-    "placeholders": {
-      "source": {
-        "content": "$1",
-        "example": "the TL parameter on the page URL"
-      }
-    }
-  },
-  "errNoQrFound": {
-    "message": "No Google verification QR code could be read on this page; make sure the QR image has finished loading.$REASON$",
-    "placeholders": {
-      "reason": {
-        "content": "$1",
-        "example": " Native decoding failed: ..."
+        "example": "Failed to fetch"
       }
     }
   },
@@ -138,6 +80,18 @@
   },
   "errNoBarcodeDetector": {
     "message": "this browser has no native BarcodeDetector (common on Chrome for Linux)"
+  },
+  "errNoQrFound": {
+    "message": "No Google verification QR code could be read on this page; make sure the QR image has finished loading.$REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1",
+        "example": " Native decoding failed: ..."
+      }
+    }
+  },
+  "errNoResponse": {
+    "message": "No response at all"
   },
   "errShortLinkFailed": {
     "message": "Could not expand the g.co short link: $DETAIL$",
@@ -157,60 +111,22 @@
       }
     }
   },
-  "errNoResponse": {
-    "message": "No response at all"
+  "extDesc": {
+    "message": "Turns Google's cross-device QR verification back into SMS verification. UA spoofing is off until you start a run, and can be switched off again at any time.",
+    "description": "Extension description"
   },
-  "errBackgroundFallback": {
-    "message": "$INLINE$; the service worker fallback failed too: $BACKGROUND$",
-    "placeholders": {
-      "inline": {
-        "content": "$1",
-        "example": "read the verification page: HTTP 403"
-      },
-      "background": {
-        "content": "$2",
-        "example": "Failed to fetch"
-      }
-    }
-  },
-  "popupSpoofHeading": {
-    "message": "Device spoofing"
-  },
-  "popupSpoofOn": {
-    "message": "UA spoofing is ON — accounts.google.com currently sees an iPad Mini"
-  },
-  "popupSpoofOff": {
-    "message": "UA spoofing is OFF — Google sees your real desktop browser"
-  },
-  "popupBtnSpoofOff": {
-    "message": "Restore desktop environment"
-  },
-  "popupBtnSpoofOn": {
-    "message": "Turn UA spoofing on manually"
-  },
-  "popupSpoofHint": {
-    "message": "While this is on, requests to accounts.google.com are sent with an iPad Mini User-Agent. Turn it off once you are verified."
-  },
-  "popupReadingState": {
-    "message": "Reading state…"
-  },
-  "popupStateFailed": {
-    "message": "Could not read state: $REASON$",
-    "placeholders": {
-      "reason": {
-        "content": "$1",
-        "example": "no response"
-      }
-    }
-  },
-  "flowHeading": {
-    "message": "Guided run"
+  "extName": {
+    "message": "Google QR to SMS Helper",
+    "description": "Extension name shown in the browser"
   },
   "flowBtnStart": {
     "message": "Start guided run"
   },
   "flowBtnStop": {
     "message": "Stop the guided run"
+  },
+  "flowHeading": {
+    "message": "Guided run"
   },
   "flowHint": {
     "message": "The guided run opens Cloud Console, brings up the Verify dialog and downgrades the QR page for you. It stops there: you enter the phone number and the code yourself."
@@ -227,20 +143,70 @@
   "flowStep4": {
     "message": "Restore the desktop environment"
   },
-  "stageIdle": {
-    "message": "Not started. Sign in to the Google account you want to verify first."
+  "panelConsoleIntro": {
+    "message": "Step 1: open Cloud Shell with the [>_] icon in the top-right corner, then click Verify. The button below does both.",
+    "description": "Panel text on Cloud Console"
   },
-  "stageConsoleOpen": {
-    "message": "Cloud Console is open; looking for the Cloud Shell button."
+  "panelTitle": {
+    "message": "Google verification downgrade helper",
+    "description": "Title of the floating panel"
+  },
+  "popupBtnSpoofOff": {
+    "message": "Restore desktop environment"
+  },
+  "popupBtnSpoofOn": {
+    "message": "Turn UA spoofing on manually"
+  },
+  "popupReadingState": {
+    "message": "Reading state…"
+  },
+  "popupSpoofHeading": {
+    "message": "Device spoofing"
+  },
+  "popupSpoofHint": {
+    "message": "While this is on, requests to accounts.google.com are sent with an iPad Mini User-Agent. Turn it off once you are verified."
+  },
+  "popupSpoofOff": {
+    "message": "UA spoofing is OFF — Google sees your real desktop browser"
+  },
+  "popupSpoofOn": {
+    "message": "UA spoofing is ON — accounts.google.com currently sees an iPad Mini"
+  },
+  "popupStateFailed": {
+    "message": "Could not read state: $REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1",
+        "example": "no response"
+      }
+    }
+  },
+  "shellBtnGrant": {
+    "message": "Grant access to the Cloud Shell frame"
+  },
+  "shellBtnRevoke": {
+    "message": "Revoke access"
+  },
+  "shellHeading": {
+    "message": "Cloud Shell frame (optional)"
+  },
+  "shellHint": {
+    "message": "On many accounts the Verify prompt is rendered inside Google's shell.cloud.google.com frame, which a default install cannot read. Granting access lets step 1 click Verify for you; revoke it any time. After granting, start the guided run again so the frame loads with the script."
+  },
+  "shellOff": {
+    "message": "No access"
+  },
+  "shellOn": {
+    "message": "Access granted"
+  },
+  "stageAwaitShell": {
+    "message": "Waiting for Cloud Console to render the Cloud Shell button."
   },
   "stageAwaitVerify": {
     "message": "Cloud Shell opened; waiting for the Verify dialog."
   },
-  "stageNoVerify": {
-    "message": "No Verify dialog appeared. Google is not asking for verification in this tab."
-  },
-  "stageQrPage": {
-    "message": "QR verification page reached."
+  "stageConsoleOpen": {
+    "message": "Cloud Console is open; looking for the Cloud Shell button."
   },
   "stageDowngrading": {
     "message": "Running the downgrade: $STAGE$",
@@ -251,9 +217,6 @@
       }
     }
   },
-  "stageSelection": {
-    "message": "You are on the verification method page. Choose Text message, enter your phone number, then enter the 6-digit code. This part is yours to do."
-  },
   "stageError": {
     "message": "Stopped with an error: $REASON$",
     "placeholders": {
@@ -263,52 +226,119 @@
       }
     }
   },
+  "stageIdle": {
+    "message": "Not started. Sign in to the Google account you want to verify first."
+  },
+  "stageNoVerify": {
+    "message": "No Verify dialog appeared. Google is not asking for verification in this tab."
+  },
+  "stageQrPage": {
+    "message": "QR verification page reached."
+  },
+  "stageSelection": {
+    "message": "You are on the verification method page. Choose Text message, enter your phone number, then enter the 6-digit code. This part is yours to do."
+  },
+  "stageVerifyClicked": {
+    "message": "Verify clicked — waiting for the QR page to load."
+  },
   "stageWaiting": {
     "message": "Waiting for the page…"
   },
-  "statusWaitingShell": {
-    "message": "Waiting for the Cloud Shell button to appear…"
+  "statusDetecting": {
+    "message": "Detecting the QR code…"
+  },
+  "statusExpandBackground": {
+    "message": "Expanding the g.co short link (service worker)…"
+  },
+  "statusExpandInline": {
+    "message": "Expanding the g.co short link (in page)…"
+  },
+  "statusInjected": {
+    "message": "[3,null,4] injected (TL came from $SOURCE$). Opening the SMS verification page…",
+    "placeholders": {
+      "source": {
+        "content": "$1",
+        "example": "the TL parameter on the page URL"
+      }
+    }
+  },
+  "statusInjecting": {
+    "message": "QR code read, injecting [3,null,4]…"
+  },
+  "statusManualJumping": {
+    "message": "Jumping to the selection page…"
+  },
+  "statusNoFallbackCode": {
+    "message": " (status $CODE$: $MEANING$)",
+    "placeholders": {
+      "code": {
+        "content": "$1",
+        "example": "9"
+      },
+      "meaning": {
+        "content": "$2",
+        "example": "PLT is valid but ..."
+      }
+    }
+  },
+  "statusNoFallbackState": {
+    "message": "The server did not grant the fallback state$CODE$. You can try jumping manually.",
+    "placeholders": {
+      "code": {
+        "content": "$1",
+        "example": " (status 9: ...)"
+      }
+    }
+  },
+  "statusNoTerminalButton": {
+    "message": "Could not find the Cloud Shell button after waiting 30s — click the [>_] icon in the top-right corner yourself. Press “Copy error details” below: the report lists every button this page offered, which is what the selector needs to be fixed."
+  },
+  "statusNoVerifyDialog": {
+    "message": "The terminal opened but no Verify dialog appeared — Google may not be asking for verification this time, or this account is already verified. Just use Cloud Shell."
+  },
+  "statusQrNoTl": {
+    "message": "QR verification page detected. The URL carries no TL parameter, so it will be taken from the page body."
+  },
+  "statusQrWithTl": {
+    "message": "QR verification page detected, TL read from the URL ($TL$…).",
+    "placeholders": {
+      "tl": {
+        "content": "$1",
+        "example": "ADG-abc123"
+      }
+    }
+  },
+  "statusRestored": {
+    "message": "Desktop environment restored. Reload the page before trying again."
+  },
+  "statusShellFrameBlocked": {
+    "message": "The Verify prompt is inside Google's Cloud Shell frame (shell.cloud.google.com), which this extension cannot read yet. Click Verify yourself, or grant access to that frame in the extension popup and start the run again."
+  },
+  "statusShellFrameWatching": {
+    "message": "The Cloud Shell frame is loading; the extension is watching it for the Verify prompt. If nothing happens in a minute or two, click Verify yourself."
+  },
+  "statusStage": {
+    "message": "… $STAGE$",
+    "placeholders": {
+      "stage": {
+        "content": "$1",
+        "example": "RPC YDtwf"
+      }
+    }
+  },
+  "statusTerminalClicked": {
+    "message": "Terminal icon clicked, waiting for the Verify dialog…"
+  },
+  "statusVerifyClicked": {
+    "message": "Verify clicked."
   },
   "statusVerifyUnrecognised": {
     "message": "A dialog appeared but its confirm button is not one this extension recognises — click Verify yourself. Turn on diagnostics and send the report so the button can be added."
   },
-  "stageAwaitShell": {
-    "message": "Waiting for Cloud Console to render the Cloud Shell button."
+  "statusWaitingShell": {
+    "message": "Waiting for the Cloud Shell button to appear…"
   },
-  "diagHeading": {
-    "message": "Diagnostics"
-  },
-  "diagOn": {
-    "message": "Recording is ON — $N$ events captured",
-    "placeholders": {
-      "n": {
-        "content": "$1",
-        "example": "12"
-      }
-    }
-  },
-  "diagOff": {
-    "message": "Recording is OFF. Turn it on, reproduce the problem, then copy the report."
-  },
-  "diagBtnEnable": {
-    "message": "Start recording"
-  },
-  "diagBtnDisable": {
-    "message": "Stop recording"
-  },
-  "diagBtnCopy": {
-    "message": "Copy report"
-  },
-  "diagBtnClear": {
-    "message": "Clear"
-  },
-  "diagCopied": {
-    "message": "Report copied"
-  },
-  "diagEmpty": {
-    "message": "Nothing recorded yet — reproduce the problem first"
-  },
-  "diagHint": {
-    "message": "The report lists which selectors were tried and what the page offered instead. Email addresses, long tokens and query strings are removed before anything is stored, but read it once before posting it in public."
+  "statusWaitingVerifyFor": {
+    "message": "Waiting for the Verify prompt… $1s (a slow console can take a minute or two)"
   }
 }

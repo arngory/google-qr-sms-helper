@@ -34,11 +34,87 @@
     if (entry && hasRuntime) sendToBackground({ action: "diagEvent", entry }).catch(() => {});
   }
 
+  // No reachable top means this *is* the top document.
+  const isTop = typeof window === "undefined" || !window.top || window.top === window;
   const isCloudConsole = location.hostname === "console.cloud.google.com";
+  const isShellHost = location.hostname === "shell.cloud.google.com";
   const onAccounts = location.hostname === "accounts.google.com";
   // The QR page lives under several paths depending on the entry point, so match on "qrcode"
   // rather than one hard-coded route.
   const isQrPage = onAccounts && location.pathname.includes("qrcode");
+
+  // A real console loads in about a minute, and the Cloud Shell panel takes about as long again.
+  // v1.2.2 gave up after 20s and reported a missing button on a page that was simply still
+  // loading, so the budgets here are deliberately generous.
+  const SHELL_TIMEOUT_MS = 90000;
+  const VERIFY_TIMEOUT_MS = 180000;
+  // Returned by the top frame's wait instead of an element: the prompt is in a frame we cannot
+  // reach from here, so waiting longer in this document would be pointless.
+  const SHELL_FRAME = { shellFrame: true };
+
+  // Injected scripts can arrive twice (a static match plus an explicit injection); run once.
+  if (window.__gqshLoaded) return;
+  window.__gqshLoaded = true;
+
+  // "Verify" is the English label; the console follows the account language. Only an explicit,
+  // known word is ever clicked — an unknown dialog button is reported, never pressed.
+  const VERIFY_WORDS = [
+    "verify", "verification", "подтвердить", "проверить", "验证", "確認", "확인",
+    "verificar", "vérifier", "verifizieren", "bestätigen", "verifica", "doğrula", "zweryfikuj"
+  ];
+
+  function verifyCandidates() {
+    const scope = D
+      ? D.deepQueryAll('[role="dialog"], mat-dialog-container, .cdk-overlay-container, .mat-mdc-dialog-container')
+      : Array.from(document.querySelectorAll('[role="dialog"]'));
+    const buttons = [];
+    const collect = (root) => {
+      const found = D ? D.deepQueryAll('button, a[role="button"], [role="button"]', root)
+                      : Array.from(root.querySelectorAll("button, a"));
+      for (const b of found) if (!buttons.includes(b)) buttons.push(b);
+    };
+    for (const s of scope) collect(s);
+    // Older consoles render the prompt inline rather than in a dialog. Remember which of the two
+    // happened: v1.2.2 said "a dialog appeared" even when the list came from this fallback, which
+    // is how a report could claim a dialog on a page that had none.
+    verifyCandidates.inDialog = buttons.length > 0;
+    if (!buttons.length) collect(document);
+    return buttons;
+  }
+
+  // The Cloud Shell panel renders its contents in a cross-origin frame. Returns that frame's src
+  // when one is on the page, so a failure to find Verify names the real reason.
+  function shellFrameSrc() {
+    try {
+      for (const f of Array.from(document.querySelectorAll("iframe"))) {
+        const src = f.getAttribute("src") || "";
+        if (/^https:\/\/shell\.cloud\.google\.com\//.test(src)) return src.split("?")[0];
+      }
+    } catch (e) {}
+    return "";
+  }
+
+  function findVerifyButton() {
+    for (const b of verifyCandidates()) {
+      const text = (b.textContent || "").trim().toLowerCase();
+      if (!text || text.length > 30) continue;
+      if (VERIFY_WORDS.some((w) => text === w || text.startsWith(w))) {
+        if (!D || D.isVisible(b)) return b;
+      }
+    }
+    return null;
+  }
+
+  // A diagnostics report from a real console settled where the Verify prompt lives: not in the
+  // top document at all. Clicking [>_] opens a panel whose contents come from a cross-origin
+  // https://shell.cloud.google.com/embeddedcloudshell frame, so no selector in the top page can
+  // reach that button — the inventory of all 31 controls, shadow roots included, had no Verify
+  // in it. Inside a frame the only job is to find Verify and click it: no panel, and no stage
+  // report that could end the run for the whole tab.
+  if (!isTop || isShellHost) {
+    runFrameAgent();
+    return;
+  }
 
   // On the method-selection and code-entry pages the extension reports where you are and then
   // keeps its hands off: the phone number and the 6-digit code are yours to enter.
@@ -200,40 +276,6 @@
     return null;
   }
 
-  // "Verify" is the English label; the console follows the account language. Only an explicit,
-  // known word is ever clicked — an unknown dialog button is reported, never pressed.
-  const VERIFY_WORDS = [
-    "verify", "verification", "подтвердить", "проверить", "验证", "確認", "확인",
-    "verificar", "vérifier", "verifizieren", "bestätigen", "verifica", "doğrula", "zweryfikuj"
-  ];
-
-  function verifyCandidates() {
-    const scope = D
-      ? D.deepQueryAll('[role="dialog"], mat-dialog-container, .cdk-overlay-container, .mat-mdc-dialog-container')
-      : Array.from(document.querySelectorAll('[role="dialog"]'));
-    const buttons = [];
-    const collect = (root) => {
-      const found = D ? D.deepQueryAll('button, a[role="button"], [role="button"]', root)
-                      : Array.from(root.querySelectorAll("button, a"));
-      for (const b of found) if (!buttons.includes(b)) buttons.push(b);
-    };
-    for (const s of scope) collect(s);
-    // Older consoles render the prompt inline rather than in a dialog.
-    if (!buttons.length) collect(document);
-    return buttons;
-  }
-
-  function findVerifyButton() {
-    for (const b of verifyCandidates()) {
-      const text = (b.textContent || "").trim().toLowerCase();
-      if (!text || text.length > 30) continue;
-      if (VERIFY_WORDS.some((w) => text === w || text.startsWith(w))) {
-        if (!D || D.isVisible(b)) return b;
-      }
-    }
-    return null;
-  }
-
   async function runCloudShellStep() {
     if (started) return;
     started = true;
@@ -243,7 +285,7 @@
     dlog("shell-search-start", { selectors: SHELL_SELECTORS });
 
     const shell = await (D
-      ? D.waitFor(findShellButton, { timeout: 30000, every: 500 })
+      ? D.waitFor(findShellButton, { timeout: SHELL_TIMEOUT_MS, every: 500 })
       : Promise.resolve({ el: findShellButton(), waitedMs: 0 }));
 
     if (!shell.el) {
@@ -268,9 +310,48 @@
     statusEl.textContent = t("statusTerminalClicked");
     report("await_verify");
 
+    // Show the wait, and record what the page gained while it ran: whether the shell frame turned
+    // up is exactly what separates "still loading" from "nothing happened".
+    let waitedSec = 0;
+    const ticker = setInterval(() => {
+      waitedSec += 5;
+      statusEl.textContent = t("statusWaitingVerifyFor", [String(waitedSec)]);
+      if (waitedSec === 20 || waitedSec === 60 || waitedSec === 120) {
+        dlog("verify-wait", {
+          waitedMs: waitedSec * 1000,
+          frames: D && D.frames(),
+          controls: D ? D.inventory().length : 0
+        });
+      }
+    }, 5000);
+
     const verify = await (D
-      ? D.waitFor(findVerifyButton, { timeout: 20000, every: 500 })
+      ? D.waitFor(() => findVerifyButton() || (shellFrameSrc() ? SHELL_FRAME : null),
+                  { timeout: VERIFY_TIMEOUT_MS, every: 1000 })
       : Promise.resolve({ el: findVerifyButton(), waitedMs: 0 }));
+    clearInterval(ticker);
+
+    // The prompt is inside the Cloud Shell frame. Clicking it needs access to that host, which is
+    // opt-in from the popup; without it the honest move is to say so and let the user click.
+    if (verify.el === SHELL_FRAME) {
+      const src = shellFrameSrc();
+      let access = false;
+      if (hasRuntime) {
+        const st = await sendToBackground({ action: "getState" }).catch(() => null);
+        access = Boolean(st && st.shellAccess);
+      }
+      dlog("verify-in-shell-frame", { waitedMs: verify.waitedMs, src, shellAccess: access });
+      statusEl.textContent = access ? t("statusShellFrameWatching") : t("statusShellFrameBlocked");
+      if (!access) {
+        lastError = buildLocalReport("verify-in-shell-frame",
+          D ? D.collect("verify-in-shell-frame") : null, { src, shellAccess: access });
+        copyBtn.style.display = "inline-block";
+      }
+      // Deliberately not a terminal stage: the frame agent or the user still finishes step 1,
+      // and the run must stay armed so the QR page is picked up when it loads.
+      report("await_verify", statusEl.textContent);
+      return;
+    }
 
     if (!verify.el) {
       const candidates = verifyCandidates()
@@ -280,7 +361,7 @@
       dlog("verify-not-found", { waitedMs: verify.waitedMs, candidates, snapshot: snap });
       // Either Google is not asking for verification, or the button is worded in a language the
       // list above does not cover. Both are reported rather than guessed at with a blind click.
-      const message = candidates.length ? t("statusVerifyUnrecognised") : t("statusNoVerifyDialog");
+      const message = verifyCandidates.inDialog ? t("statusVerifyUnrecognised") : t("statusNoVerifyDialog");
       statusEl.textContent = message;
       lastError = buildLocalReport("verify-not-found", snap, { candidates });
       copyBtn.style.display = "inline-block";
@@ -293,6 +374,67 @@
     dlog("verify-found", { waitedMs: verify.waitedMs, element: D && D.describeElement(verify.el) });
     verify.el.click();
     statusEl.textContent = t("statusVerifyClicked");
+  }
+
+  // ---- step 1, inside a frame -------------------------------------------
+  //
+  // Runs in the Cloud Shell frame (and in any other subframe of a matched page). It owns no UI and
+  // reports no terminal stage: it finds Verify, clicks it, and records what it saw. Access to
+  // shell.cloud.google.com is an optional permission, so on most installs this never runs there
+  // until the user grants it from the popup.
+  async function runFrameAgent() {
+    try {
+      await frameAgent();
+    } catch (e) {
+      // A frame has no panel to show an error in, so record it: a silent frame agent is the one
+      // failure mode that would look exactly like "Google never showed a Verify button".
+      dlog("frame-agent-error", { host: location.hostname, error: (e && e.message) || String(e) });
+    }
+  }
+
+  async function frameAgent() {
+    if (!hasRuntime) return;
+    let state = null;
+    try { state = await chrome.runtime.sendMessage({ action: "getState" }); } catch (e) { return; }
+    if (!state || !state.ok) return;
+    if (D) D.setEnabled(Boolean(state.diagEnabled));
+
+    if (onAccounts) {
+      // Nothing to click in an accounts frame. Record it if the QR page ever lands inside one,
+      // because that would need handling of its own rather than a guess now.
+      if (isQrPage) dlog("qr-page-in-frame", { page: D && D.page() });
+      return;
+    }
+    if (!isShellHost && !isCloudConsole) return;
+
+    const armed = state.flow && state.flow.armed;
+    dlog("frame-ready", { host: location.hostname, page: D && D.page(), armed: Boolean(armed) });
+    if (!armed) return;
+
+    const verify = await (D
+      ? D.waitFor(findVerifyButton, { timeout: VERIFY_TIMEOUT_MS, every: 1000 })
+      : Promise.resolve({ el: findVerifyButton(), waitedMs: 0 }));
+
+    if (!verify.el) {
+      dlog("verify-not-found", {
+        where: "frame",
+        host: location.hostname,
+        waitedMs: verify.waitedMs,
+        inDialog: Boolean(verifyCandidates.inDialog),
+        candidates: verifyCandidates().slice(0, 20).map((b) => D && D.describeElement(b)),
+        snapshot: D ? D.collect("verify-not-found-in-frame") : null
+      });
+      return;
+    }
+
+    dlog("verify-found", {
+      where: "frame",
+      host: location.hostname,
+      waitedMs: verify.waitedMs,
+      element: D && D.describeElement(verify.el)
+    });
+    verify.el.click();
+    report("verify_clicked", location.hostname);
   }
 
   // A report the user can paste even when the popup is not open.

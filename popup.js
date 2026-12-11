@@ -4,6 +4,7 @@
 const t = (key, subs) => chrome.i18n.getMessage(key, subs) || key;
 
 const el = (id) => document.getElementById(id);
+const SHELL_ORIGIN = "https://shell.cloud.google.com/*";
 const stageText = el("stageText");
 const flowToggle = el("flowToggle");
 const spoofToggle = el("spoofToggle");
@@ -16,6 +17,7 @@ const STAGE_STEP = {
   console_open: 1,
   await_shell: 1,
   await_verify: 1,
+  verify_clicked: 1,
   no_verify: 1,
   qr_page: 2,
   downgrading: 2,
@@ -37,13 +39,17 @@ stageText.textContent = t("popupReadingState");
 let spoofEnabled = false;
 let diagEnabled = false;
 let diagCount = 0;
+let shellAccess = false;
 let flow = { armed: false, stage: "idle", detail: "" };
 
 function describeStage(f) {
   switch (f.stage) {
     case "console_open": return t("stageConsoleOpen");
     case "await_shell": return t("stageAwaitShell");
-    case "await_verify": return t("stageAwaitVerify");
+    // The detail is already localised text from the page (for example "the prompt is inside the
+    // Cloud Shell frame"), and it says more than the generic stage name.
+    case "await_verify": return f.detail || t("stageAwaitVerify");
+    case "verify_clicked": return t("stageVerifyClicked");
     case "no_verify": return t("stageNoVerify");
     case "qr_page": return t("stageQrPage");
     case "downgrading": return t("stageDowngrading", [f.detail || t("stageWaiting")]);
@@ -73,6 +79,11 @@ function render() {
   el("diagCopy").disabled = diagCount === 0;
   el("diagClear").disabled = diagCount === 0;
 
+  el("shellDot").classList.toggle("on", shellAccess);
+  el("shellLabel").textContent = shellAccess ? t("shellOn") : t("shellOff");
+  el("shellToggle").textContent = shellAccess ? t("shellBtnRevoke") : t("shellBtnGrant");
+  el("shellToggle").disabled = false;
+
   dot.classList.toggle("on", spoofEnabled);
   label.textContent = spoofEnabled ? t("popupSpoofOn") : t("popupSpoofOff");
   spoofToggle.textContent = spoofEnabled ? t("popupBtnSpoofOff") : t("popupBtnSpoofOn");
@@ -83,6 +94,7 @@ function fail(reason) {
   stageText.textContent = t("popupStateFailed", [reason]);
   flowToggle.disabled = true;
   spoofToggle.disabled = true;
+  el("shellToggle").disabled = true;
 }
 
 async function refresh() {
@@ -92,6 +104,7 @@ async function refresh() {
     spoofEnabled = Boolean(res.spoofEnabled);
     diagEnabled = Boolean(res.diagEnabled);
     diagCount = res.diagCount || 0;
+    shellAccess = Boolean(res.shellAccess);
     flow = { ...flow, ...(res.flow || {}) };
     render();
   } catch (e) {
@@ -121,6 +134,24 @@ spoofToggle.onclick = async () => {
   } catch (e) {
     fail((e && e.message) || String(e));
   }
+};
+
+el("shellHeading").textContent = t("shellHeading");
+el("shellHint").textContent = t("shellHint");
+
+// chrome.permissions.request needs a user gesture, so the popup asks and the worker then
+// registers or unregisters the frame script to match.
+el("shellToggle").onclick = async () => {
+  el("shellToggle").disabled = true;
+  try {
+    if (shellAccess) await chrome.permissions.remove({ origins: [SHELL_ORIGIN] });
+    else await chrome.permissions.request({ origins: [SHELL_ORIGIN] });
+  } catch (e) {}
+  try {
+    const res = await chrome.runtime.sendMessage({ action: "syncShellAccess" });
+    if (res && res.ok) shellAccess = Boolean(res.shellAccess);
+  } catch (e) {}
+  render();
 };
 
 el("diagHeading").textContent = t("diagHeading");

@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Manifest-V3-1a73e8?style=flat-square&logo=googlechrome&logoColor=white" alt="Manifest V3" />
-  <img src="https://img.shields.io/badge/Version-1.2.2-34a853?style=flat-square" alt="Version 1.2.2" />
+  <img src="https://img.shields.io/badge/Version-1.2.3-34a853?style=flat-square" alt="Version 1.2.3" />
   <img src="https://img.shields.io/badge/License-MIT-fbbc04?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/badge/Platform-Chrome%20%7C%20Edge%20%7C%20Brave-ea4335?style=flat-square" alt="Platform" />
 </p>
@@ -40,7 +40,7 @@
 ## 📦 一、安装教程 (Installation)
 
 ### 方式 1：直接下载 Release 压缩包（推荐新手）
-1. 前往本仓库的 **[Releases 页面](https://github.com/arngory/google-qr-sms-helper/releases/latest)**，下载最新的 `google-qr-sms-helper-v1.2.2.zip` 并解压到本地文件夹。
+1. 前往本仓库的 **[Releases 页面](https://github.com/arngory/google-qr-sms-helper/releases/latest)**，下载最新的 `google-qr-sms-helper-v1.2.3.zip` 并解压到本地文件夹。
 2. 打开 Chrome / Edge / Brave 浏览器，在地址栏输入 `chrome://extensions/` 并回车。
 3. 打开页面右上角的 **「开发者模式 (Developer mode)」** 开关。
 4. 点击左上角的 **「加载已解压的扩展程序 (Load unpacked)」**，选中刚才解压出来的文件夹即可完成安装。
@@ -116,16 +116,22 @@ git clone https://github.com/arngory/google-qr-sms-helper.git
 
 ## ❓ 三、常见问题与避坑指南 (FAQ & Troubleshooting)
 
-### Q0: 提示「等待 30 秒后仍未找到 Cloud Shell 按钮」
-这是 v1.2.1 最常见的失败点，v1.2.2 已针对它重写第 1 步（SPA 等待 + 遍历 shadow DOM + 属性扫描，见 CHANGELOG）。
-如果在你的 Console 上仍然失败：
+### Q0: 第 1 步停在「Verify 提示在 Cloud Shell 框架里」
+这是真实 Console 上的实际情况，不是报错：点开 `[>_]` 之后，Verify 提示由
+`https://shell.cloud.google.com/embeddedcloudshell` 这个**跨域 iframe** 渲染，顶层页面里的脚本看不到它。
+两种做法：
 
-1. 点页面内面板的 **「复制错误详情」**，或在扩展弹窗里开 **Diagnostics → Start recording**、复现一次、再点 **Copy report**；
-2. 把 JSON 贴到 issue 里。里面有失败瞬间**页面上每个可点控件**的 `aria-label` / `title` / `data-*` / 文本，
-   足以直接补出正确的选择器；
-3. 报告在离开页面前就已脱敏（邮箱、token、长数字被替换，URL 只留 path），可以放心粘贴 —— 但贴出前自己扫一眼总是好习惯。
+1. **自己点一下 Verify** —— 后面的步骤扩展照常接管（二维码页会自动降级）；
+2. 在扩展弹窗的 **「Cloud Shell 框架（可选）」** 里点「授权访问 Cloud Shell 框架」，
+   然后**重新开始引导流程**（让框架带着脚本加载）。授权后第 1 步全自动，随时可撤销。
 
-与此同时，手动点右上角的 `[>_]` → `Verify` 一样能走通后面的步骤，扩展会在二维码页继续接手。
+这个权限默认不要，也不写在 `host_permissions` 里：不授权时扩展对 `shell.cloud.google.com` 毫无访问能力。
+
+### Q0.1: 第 1 步说「等了 90 秒仍未找到 Cloud Shell 按钮」
+先确认页面真的加载完了（慢的时候 Console 本身要一分钟）。仍然失败就在弹窗里开
+**Diagnostics → Start recording**，复现一次，再点 **Copy report**，或者直接用面板上的
+**「复制错误详情」**。报告里有失败瞬间**页面上每个可点控件**的 `aria-label` / `title` / `data-*` / 文本，
+足以直接补出正确的选择器。报告在离开页面前已脱敏（邮箱、token、长数字被替换，URL 只留 path）。
 
 ### Q1: 报错「验证页缺少 SNlM0e / Qzxixc / TL」
 上游最高频的报错（[#87](https://github.com/havenicec/google-qr-sms-helper/issues/87)、[#91](https://github.com/havenicec/google-qr-sms-helper/issues/91)、[#97](https://github.com/havenicec/google-qr-sms-helper/issues/97)、[#101](https://github.com/havenicec/google-qr-sms-helper/issues/101)）。v1.1.0 只认一种页面写法，Google 改版后就抓瞎。v1.2.0 的取值顺序是：
@@ -243,7 +249,7 @@ v1.2.0 合并了上游仓库中**已提交但一直没有被合并**的社区 PR
 | [#94](https://github.com/havenicec/google-qr-sms-helper/pull/94) | 从页面 URL 读 TL、动态 RPC ID、区分 `plt`/`TL`、`f.sid`/`bl`、错误码语义、手动跳转与错误详情 |
 
 本仓库另外新增：扩展图标与工具栏弹窗、引导流程、界面多语言（英文默认 + 中文）、
-62 项测试、构建脚本与 Release 工作流，以及上面那份「先读这一段」的风险说明。
+65 项测试、构建脚本与 Release 工作流，以及上面那份「先读这一段」的风险说明。
 
 **v1.2.1 的安全收敛**：
 

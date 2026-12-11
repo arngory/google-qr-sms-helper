@@ -114,9 +114,62 @@ function restoreSpoofState() {
   });
 }
 
-chrome.runtime.onInstalled.addListener(() => { restoreSpoofState(); });
-chrome.runtime.onStartup.addListener(() => { restoreSpoofState(); });
+// ---------------------------------------------------------------------------
+// Access to the Cloud Shell frame
+//
+// The Verify prompt is rendered inside a cross-origin https://shell.cloud.google.com frame, so
+// reaching it needs access to that host. It is an optional permission: a default install asks for
+// nothing beyond the two Google hosts, and the content script is registered only once the user
+// grants it from the popup. Revoking it unregisters the script again.
+// ---------------------------------------------------------------------------
+const SHELL_ORIGIN = "https://shell.cloud.google.com/*";
+const SHELL_SCRIPT_ID = "cloud-shell-frame";
+const SHELL_SCRIPT_FILES = ["diag.js", "qr-core.js", "content.js"];
+
+async function hasShellAccess() {
+  try {
+    if (typeof chrome === "undefined" || !chrome.permissions) return false;
+    return Boolean(await chrome.permissions.contains({ origins: [SHELL_ORIGIN] }));
+  } catch (e) {
+    return false;
+  }
+}
+
+async function syncShellScript() {
+  const granted = await hasShellAccess();
+  try {
+    if (typeof chrome === "undefined" || !chrome.scripting || !chrome.scripting.getRegisteredContentScripts) {
+      return granted;
+    }
+    const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [SHELL_SCRIPT_ID] });
+    const registered = Boolean(existing && existing.length);
+    if (granted && !registered) {
+      await chrome.scripting.registerContentScripts([{
+        id: SHELL_SCRIPT_ID,
+        matches: [SHELL_ORIGIN],
+        allFrames: true,
+        js: SHELL_SCRIPT_FILES,
+        runAt: "document_idle",
+        persistAcrossSessions: true
+      }]);
+    } else if (!granted && registered) {
+      await chrome.scripting.unregisterContentScripts({ ids: [SHELL_SCRIPT_ID] });
+    }
+  } catch (e) {
+    console.error("[qr-helper] could not sync the Cloud Shell frame script:", e);
+  }
+  return granted;
+}
+
+if (typeof chrome !== "undefined" && chrome.permissions && chrome.permissions.onAdded) {
+  chrome.permissions.onAdded.addListener(() => { syncShellScript(); });
+  chrome.permissions.onRemoved.addListener(() => { syncShellScript(); });
+}
+
+chrome.runtime.onInstalled.addListener(() => { restoreSpoofState(); syncShellScript(); });
+chrome.runtime.onStartup.addListener(() => { restoreSpoofState(); syncShellScript(); });
 restoreSpoofState();
+syncShellScript();
 
 // ---------------------------------------------------------------------------
 // Guided run state
@@ -256,9 +309,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.action === "getState") {
-    Promise.all([readSavedSpoofState(), readFlow(), readDiagEnabled(), readDiagEvents()])
-      .then(([spoofEnabled, flow, diagEnabled, events]) =>
-        sendResponse({ ok: true, spoofEnabled, flow, diagEnabled, diagCount: events.length }))
+    Promise.all([readSavedSpoofState(), readFlow(), readDiagEnabled(), readDiagEvents(), hasShellAccess()])
+      .then(([spoofEnabled, flow, diagEnabled, events, shellAccess]) =>
+        sendResponse({ ok: true, spoofEnabled, flow, diagEnabled, diagCount: events.length, shellAccess }))
+      .catch((e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
+    return true;
+  }
+
+  // The popup asks for the permission itself (it needs a user gesture) and then has the worker
+  // register or unregister the frame script to match.
+  if (msg.action === "syncShellAccess") {
+    syncShellScript()
+      .then((shellAccess) => sendResponse({ ok: true, shellAccess }))
       .catch((e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
     return true;
   }
