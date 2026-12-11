@@ -1,28 +1,73 @@
 (() => {
-  // 只在 Cloud Shell 页面或二维码页面挂载面板，进入选择框/验证码输入页后完全不干预页面，防止任何误跳转
+  // 只在 Cloud Shell 页面或二维码页面挂载面板；进入选择框/验证码输入页后完全不干预，防止误跳转
   const isCloudConsole = location.hostname === "console.cloud.google.com";
-  const isQrPage = location.pathname.includes("/challenge/iap/qrcode");
+  // v1.2.0：不再死抠 /challenge/iap/qrcode 这一条路径，Google 的二维码页在不同入口下
+  // 会落在 /v3/signin/challenge/iap/qrcode、/challenge/qrcode 等多个路径上
+  const isQrPage = location.hostname === "accounts.google.com" && location.pathname.includes("qrcode");
   if (!isCloudConsole && !isQrPage) {
     return;
   }
 
+  // 页面 URL 上的 TL 是最可靠的 TL 来源（v1.1.0 完全没读它，
+  // 这是「未能从二维码页面提取出 SNlM0e / Qzxixc / TL 参数」最常见的原因）
+  function tlFromPageUrl() {
+    const m = location.search.match(/[?&]TL=([^&]+)/i);
+    if (!m) return "";
+    try {
+      return decodeURIComponent(m[1]);
+    } catch (e) {
+      return m[1];
+    }
+  }
+
   const panel = document.createElement("div");
-  panel.style.cssText = "position:fixed;bottom:20px;right:20px;z-index:999999;background:#1a73e8;color:#fff;padding:12px 16px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,0.25);font-family:system-ui,sans-serif;font-size:13px;display:flex;flex-direction:column;gap:8px;min-width:240px;max-width:320px;";
-  
+  panel.style.cssText = "position:fixed;bottom:20px;right:20px;z-index:999999;background:#1a73e8;color:#fff;padding:12px 16px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,0.25);font-family:system-ui,sans-serif;font-size:13px;display:flex;flex-direction:column;gap:8px;min-width:260px;max-width:340px;";
+
   const title = document.createElement("div");
   title.style.cssText = "font-weight:600;font-size:14px;display:flex;justify-content:space-between;align-items:center;";
-  title.textContent = "⚡ Google 验证降级助手 v1.1";
+  title.textContent = "⚡ Google 验证降级助手 v1.2.0";
   panel.appendChild(title);
 
   const statusEl = document.createElement("div");
   statusEl.style.cssText = "font-size:12px;color:#e8f0fe;word-break:break-word;line-height:1.4;";
   panel.appendChild(statusEl);
 
+  // 注意：主操作按钮必须是第一个被创建的 <button>（tests 依赖这个顺序）
   const btn = document.createElement("button");
   btn.style.cssText = "background:#fff;color:#1a73e8;border:none;padding:8px 12px;border-radius:6px;font-weight:600;cursor:pointer;font-size:13px;";
   panel.appendChild(btn);
 
+  const restoreBtn = document.createElement("button");
+  restoreBtn.style.cssText = "background:transparent;color:#e8f0fe;border:1px solid rgba(255,255,255,0.5);padding:6px 10px;border-radius:6px;cursor:pointer;font-size:12px;display:none;";
+  restoreBtn.textContent = "恢复桌面环境";
+  restoreBtn.onclick = async () => {
+    await sendToBackground({ action: "setSpoof", enabled: false });
+    restoreBtn.style.display = "none";
+    statusEl.textContent = "✅ 已恢复原生桌面环境，请刷新页面后重试";
+  };
+  panel.appendChild(restoreBtn);
+
+  // RPC 全链路失败时（通常是 Google 又换了接口）仍可手动拼接跳转一试
+  const manualBtn = document.createElement("button");
+  manualBtn.style.cssText = "background:rgba(255,255,255,0.18);color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:12px;display:none;";
+  manualBtn.textContent = "手动拼接并跳转（跳过 RPC）";
+  panel.appendChild(manualBtn);
+
+  const copyBtn = document.createElement("button");
+  copyBtn.style.cssText = "background:rgba(255,255,255,0.18);color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:12px;display:none;";
+  copyBtn.textContent = "复制错误详情";
+  copyBtn.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(lastError || statusEl.textContent);
+      copyBtn.textContent = "已复制";
+      setTimeout(() => { copyBtn.textContent = "复制错误详情"; }, 1500);
+    } catch (e) {}
+  };
+  panel.appendChild(copyBtn);
+
   document.body.appendChild(panel);
+
+  let lastError = "";
 
   if (isCloudConsole) {
     statusEl.textContent = "第一步：点击右上角终端图标 [>_] 唤出 Verify 弹窗，或点下方按钮自动唤起";
@@ -38,6 +83,9 @@
           if (verifyBtn) {
             verifyBtn.click();
             statusEl.textContent = "✅ 已自动点击 Verify 按钮！";
+          } else {
+            statusEl.textContent = "⚠️ 终端已打开但没有 Verify 弹窗 —— 该账号这次可能不需要验证，" +
+              "或 Cloud Shell 已验证过；直接用 Cloud Shell 即可";
           }
         }, 2500);
       } else {
@@ -45,81 +93,212 @@
       }
     };
   } else if (isQrPage) {
-    statusEl.textContent = "已检测到二维码验证页，点击下方按钮一键注入 [3,null,4] 并跳入选择页";
+    const tl = tlFromPageUrl();
+    statusEl.textContent = tl
+      ? "已检测到二维码验证页，TL 已从 URL 读取（" + tl.slice(0, 12) + "…）"
+      : "已检测到二维码验证页，URL 里没有 TL 参数，将从页面内容提取";
     btn.textContent = "⚡ 一键降级到短信选择框";
     btn.onclick = runDowngrade;
+    manualBtn.onclick = () => {
+      statusEl.textContent = "正在手动跳转到选择页...";
+      location.replace(buildTargetUrl());
+    };
+    copyBtn.style.display = "inline-block";
+  }
+
+  // 跳转地址的拼接逻辑独立出来，便于在 RPC 失败时手动触发
+  function buildTargetUrl() {
+    const params = new URLSearchParams(location.search);
+    let cont = params.get("continue") || "";
+    if (cont && cont.startsWith("https://accounts.google.com/uplevelingstep/")) {
+      cont = cont.replace(/&idv_xdevice=[^&]*/g, "");
+      cont = cont.replace(/([?&])authuser(&|$)/, "$1authuser=0$2");
+      return cont + "&idv_xdevice=1";
+    }
+    // 普通登录入口：去掉路径末尾的 /qrcode，保留并清洗当前参数后追加 &idv_xdevice=1
+    let target = location.href.replace(/\/qrcode(?=[?#]|$)/, "");
+    target = target.replace(/&idv_xdevice=[^&]*/g, "");
+    return target + (target.includes("?") ? "&" : "?") + "idv_xdevice=1";
   }
 
   async function extractQrUrlFromPage() {
-    if ("BarcodeDetector" in window) {
-      const detector = new BarcodeDetector({ formats: ["qr_code"] });
-      const mediaEls = Array.from(document.querySelectorAll("img, canvas"));
-      for (const el of mediaEls) {
-        try {
-          if (el.clientWidth > 80 && el.clientHeight > 80) {
+    // 所有平台先读页面中的验证链接，避免 macOS 原生解码分支遮蔽可用的兜底。
+    const pageUrl = QRCore.findQrUrl(document.body.innerText) ||
+      QRCore.findQrUrl(document.documentElement.innerHTML);
+    if (pageUrl) return pageUrl;
+
+    let decodeError = "";
+    if (typeof window.BarcodeDetector === "function") {
+      try {
+        const detector = new BarcodeDetector({ formats: ["qr_code"] });
+        const mediaEls = Array.from(document.querySelectorAll("img, canvas"));
+        for (const el of mediaEls) {
+          try {
+            if (!el.clientWidth || !el.clientHeight) continue;
+            const width = el.naturalWidth || el.width || el.clientWidth;
+            const height = el.naturalHeight || el.height || el.clientHeight;
             const c = document.createElement("canvas");
-            c.width = el.naturalWidth || el.clientWidth || 300;
-            c.height = el.naturalHeight || el.clientHeight || 300;
+            c.width = width;
+            c.height = height;
             const ctx = c.getContext("2d");
+            if (!ctx) continue;
             ctx.fillStyle = "#fff";
             ctx.fillRect(0, 0, c.width, c.height);
             ctx.drawImage(el, 0, 0, c.width, c.height);
             const codes = await detector.detect(c);
-            if (codes && codes.length > 0 && codes[0].rawValue) {
-              return codes[0].rawValue;
+            for (const code of codes || []) {
+              const url = QRCore.normalizeQrUrl(code.rawValue);
+              if (url) return url;
             }
+          } catch (e) {
+            decodeError = (e && e.message) || String(e);
           }
-        } catch (e) {}
+        }
+      } catch (e) {
+        decodeError = (e && e.message) || String(e);
+      }
+    } else {
+      // BarcodeDetector 在 Linux 版 Chrome 和部分 Windows 版本上并不存在
+      decodeError = "此浏览器没有原生 BarcodeDetector 接口（Linux 版 Chrome 常见）";
+    }
+    // 解码等待期间页面可能刚好完成渲染，再检查一次文本。
+    const lateUrl = QRCore.findQrUrl(document.body.innerText) ||
+      QRCore.findQrUrl(document.documentElement.innerHTML);
+    if (lateUrl) return lateUrl;
+    throw new Error("未能在当前页面识别到 Google 验证二维码，请确认二维码图片已加载" +
+      (decodeError ? "；原生识别失败：" + decodeError : ""));
+  }
+
+  // MV3 的 service worker 随时可能被回收，通道关闭时重试一次
+  async function sendToBackground(payload) {
+    try {
+      return await chrome.runtime.sendMessage(payload);
+    } catch (e) {
+      await new Promise(r => setTimeout(r, 400));
+      return await chrome.runtime.sendMessage(payload);
+    }
+  }
+
+  function hasBackground() {
+    return typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage;
+  }
+
+  if (hasBackground()) {
+    chrome.runtime.sendMessage({ action: "getState" }).then((state) => {
+      if (state && state.spoofEnabled) {
+        restoreBtn.style.display = "block";
+      }
+    }).catch(() => {});
+  }
+
+  // 展开 g.co/verify/<code>：页内同源优先（不经过 service worker，绕开 CORS / MV3 生命周期问题），
+  // 失败再用后台的跨域 fetch 兜底（后台能跟随真正的 g.co 重定向，映射变了也能用）。
+  async function resolveShortLink(shortUrl) {
+    let inlineError = "";
+    if (QRCore.shortUrlToAccounts(shortUrl)) {
+      try {
+        statusEl.textContent = "… 展开 g.co 短链（页内）";
+        return await QRCore.expandShortLink(shortUrl);
+      } catch (e) {
+        inlineError = (e && e.message) || String(e);
       }
     }
-    const bodyText = document.body.innerText || "";
-    const shortMatch = bodyText.match(/g\.co\/verify\/[A-Za-z0-9_-]+/);
-    if (shortMatch) {
-      return "https://" + shortMatch[0];
+
+    statusEl.textContent = "… 展开 g.co 短链（后台）";
+    const resolved = await sendToBackground({ action: "resolveQrUrl", url: shortUrl });
+    if (!resolved || !resolved.ok) {
+      throw new Error("展开 g.co 短链失败：" +
+        (inlineError ? "页内 " + inlineError + "；" : "") +
+        "后台 " + ((resolved && resolved.error) || "没有返回"));
     }
-    const html = document.documentElement.innerHTML;
-    const m = html.match(/https:\/\/accounts\.google\.com\/devicephoneverification\/begin\?[^"'\s<>]+/);
-    if (m) return m[0].replace(/\\u003d/g, "=").replace(/\\u0026/g, "&");
-    throw new Error("未能在当前页面识别到二维码，请确认二维码图片已加载");
+    const url = QRCore.normalizeQrUrl(resolved.url);
+    if (!url || !url.startsWith("https://accounts.google.com/")) {
+      throw new Error("短链没有跳转到 Google 验证页（后台返回 " + String(resolved.url || "").slice(0, 80) + "）");
+    }
+    return url;
+  }
+
+  function showDiagnostics(detail) {
+    lastError = detail;
+    copyBtn.style.display = "inline-block";
+    manualBtn.style.display = "inline-block";
+    btn.disabled = false;
+    btn.textContent = "重试一键降级";
   }
 
   async function runDowngrade() {
+    const tlFromPage = tlFromPageUrl();
     try {
       btn.disabled = true;
+      copyBtn.style.display = "none";
+      manualBtn.style.display = "none";
       btn.textContent = "正在识别二维码...";
-      const qrUrl = await extractQrUrlFromPage();
-      statusEl.textContent = "已提取二维码，正在后台注入 [3,null,4]...";
+      let qrUrl = await extractQrUrlFromPage();
 
-      const res = await chrome.runtime.sendMessage({ action: "downgradeQr", qrUrl });
-      if (!res || !res.ok) {
-        throw new Error(res ? res.error : "后台请求失败");
+      if (hasBackground()) {
+        await sendToBackground({ action: "setSpoof", enabled: true });
+        restoreBtn.style.display = "block";
       }
-      if (!res.ydResp.includes("[3,null,4]")) {
-        statusEl.textContent = "⚠️ 服务端返回: " + res.ydResp.slice(0, 80);
-        btn.disabled = false;
-        btn.textContent = "重试一键降级";
+
+      if (!qrUrl.startsWith("https://accounts.google.com/")) {
+        qrUrl = await resolveShortLink(qrUrl);
+      }
+
+      statusEl.textContent = "已提取二维码，正在注入 [3,null,4]...";
+
+      let res;
+      if (qrUrl.startsWith("https://accounts.google.com/")) {
+        // 首选：在页面里直接跑（同源、带 cookie），完全不依赖 service worker 的消息通道
+        try {
+          res = await QRCore.downgrade(qrUrl, (s) => { statusEl.textContent = "… " + s; }, { tlFromPage });
+        } catch (inlineErr) {
+          try {
+            res = await sendToBackground({ action: "downgradeQr", qrUrl, tlFromPage });
+            if (!res || !res.ok) throw new Error((res && res.error) || "后台没有返回");
+          } catch (bgErr) {
+            throw new Error(inlineErr.message + "；后台兜底也失败：" +
+              ((bgErr && bgErr.message) || String(bgErr)));
+          }
+        }
+      } else {
+        res = await sendToBackground({ action: "downgradeQr", qrUrl, tlFromPage });
+      }
+
+      if (!res || !res.ok) {
+        throw new Error((res && res.error) || "没有任何返回");
+      }
+
+      const downgraded = res.downgraded || QRCore.isDowngraded(res.ydResp);
+      if (!downgraded) {
+        if (hasBackground()) {
+          await sendToBackground({ action: "setSpoof", enabled: false }).catch(() => {});
+          restoreBtn.style.display = "none";
+        }
+        statusEl.textContent = "⚠️ 服务端没给降级状态" +
+          (res.modStatus !== undefined && res.modStatus !== null
+            ? "（错误码 " + res.modStatus + "：" + QRCore.describeRpcStatus(res.modStatus) + "）"
+            : "") +
+          "，可试「手动拼接并跳转」";
+        showDiagnostics(
+          "modStatus=" + res.modStatus + "\ninitOk=" + res.initOk +
+          "\ninitErrors=" + JSON.stringify(res.initErrors || []) +
+          "\nTL 来源=" + res.tlFrom + "\nplt 来源=" + res.pltFrom +
+          "\n页面 RPC ID=" + res.rpcId + "\n\n" + String(res.ydResp).slice(0, 600)
+        );
         return;
       }
 
-      statusEl.textContent = "✅ [3,null,4] 注入成功！正在跳转短信验证页...";
-      const params = new URLSearchParams(location.search);
-      let cont = params.get("continue") || "";
-      let targetUrl = "";
-
-      if (cont && cont.startsWith("https://accounts.google.com/uplevelingstep/")) {
-        cont = cont.replace(/&idv_xdevice=[^&]*/g, "");
-        cont = cont.replace(/([?&])authuser(&|$)/, "$1authuser=0$2");
-        targetUrl = cont + "&idv_xdevice=1";
-      } else {
-        // 普通登录入口：去掉 /qrcode，保留并清洗当前参数后追加 &idv_xdevice=1
-        targetUrl = location.href.replace("/challenge/iap/qrcode", "/challenge/iap");
-        targetUrl = targetUrl.replace(/&idv_xdevice=[^&]*/g, "") + "&idv_xdevice=1";
-      }
-      location.replace(targetUrl);
+      statusEl.textContent = "✅ [3,null,4] 注入成功（TL 来自" + res.tlFrom + "），正在跳转短信验证页...";
+      await new Promise(r => setTimeout(r, 600));
+      location.replace(buildTargetUrl());
     } catch (e) {
-      statusEl.textContent = "❌ " + e.message;
-      btn.disabled = false;
-      btn.textContent = "重试一键降级";
+      if (hasBackground()) {
+        await sendToBackground({ action: "setSpoof", enabled: false }).catch(() => {});
+        restoreBtn.style.display = "none";
+      }
+      statusEl.textContent = "❌ " + ((e && e.message) || String(e));
+      showDiagnostics(((e && e.message) || String(e)) + "\n" +
+        (e && e.detail ? JSON.stringify(e.detail) + "\n" : "") + ((e && e.stack) || ""));
     }
   }
 })();

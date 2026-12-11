@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>Google QR 自动降级短信助手</title>
+  <style>
+    body { width: 268px; margin: 0; padding: 14px; box-sizing: border-box;
+           font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px; color: #202124; }
+    h1 { font-size: 14px; margin: 0 0 10px; display: flex; align-items: center; gap: 6px; }
+    .state { display: flex; align-items: center; gap: 8px; padding: 9px 10px;
+             border-radius: 8px; background: #f1f3f4; line-height: 1.4; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #9aa0a6; flex: none; }
+    .dot.on { background: #e8710a; }
+    button { width: 100%; margin-top: 10px; padding: 8px 10px; border: none; border-radius: 6px;
+             font-size: 13px; font-weight: 600; cursor: pointer; background: #1a73e8; color: #fff; }
+    button[disabled] { background: #dadce0; color: #5f6368; cursor: default; }
+    p { margin: 10px 0 0; color: #5f6368; line-height: 1.5; }
+    a { color: #1a73e8; }
+  </style>
+</head>
+<body>
+  <h1>⚡ Google 验证降级助手 <span style="font-weight:400;color:#5f6368">v1.2.0</span></h1>
+  <div class="state"><span class="dot" id="dot"></span><span id="label">正在读取状态…</span></div>
+  <button id="toggle" disabled>…</button>
+  <p id="hint">开启时，发往 accounts.google.com 的请求会被改成 iPad Mini 的 User-Agent。验证完成后建议关闭。</p>
+</body>
+<script src="popup.js"></script>
+</html>
