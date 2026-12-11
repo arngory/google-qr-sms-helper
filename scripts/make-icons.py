@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""生成扩展图标（蓝底圆角 + 白色闪电）。
+"""Generate the extension icons: a blue rounded square with a white bolt.
 
-用法：python3 scripts/make-icons.py
-需要 Pillow：pip install pillow
+Usage: python3 scripts/make-icons.py
+Requires Pillow: pip install pillow
 """
 import pathlib
 
@@ -10,10 +10,10 @@ from PIL import Image, ImageDraw
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "icons"
 SIZES = (16, 32, 48, 128)
-BLUE = (26, 115, 232, 255)        # Google Blue 600，与面板同色
+BLUE = (26, 115, 232, 255)        # Google Blue 600, the same colour as the panel
 WHITE = (255, 255, 255, 255)
 
-# 闪电轮廓，坐标按 0..1 的比例给出，便于任意尺寸缩放
+# Bolt outline in 0..1 coordinates so it scales to any size
 BOLT = [
     (0.58, 0.12), (0.30, 0.56), (0.46, 0.56),
     (0.40, 0.88), (0.70, 0.42), (0.53, 0.42),
@@ -21,7 +21,7 @@ BOLT = [
 
 
 def render(size: int) -> Image.Image:
-    # 4 倍超采样后再缩小，得到平滑的圆角和斜边
+    # 4x supersampling, then downscale, for smooth corners and edges
     scale = 4
     box = size * scale
     img = Image.new("RGBA", (box, box), (0, 0, 0, 0))

@@ -73,6 +73,8 @@ function render() {
   stageText.textContent = describeStage(flow);
   flowToggle.textContent = flow.armed ? t("flowBtnStop") : t("flowBtnStart");
   flowToggle.disabled = false;
+  el("consoleOpen").textContent = t("flowBtnOpenConsole");
+  el("consoleOpen").disabled = false;
 
   el("diagDot").classList.toggle("on", diagEnabled);
   el("diagLabel").textContent = diagEnabled ? t("diagOn", [String(diagCount)]) : t("diagOff");
@@ -118,6 +120,18 @@ flowToggle.onclick = async () => {
   flowToggle.disabled = true;
   try {
     const res = await chrome.runtime.sendMessage({ action: flow.armed ? "stopFlow" : "startFlow" });
+    if (!res || !res.ok) return fail((res && res.error) || t("errNoResponse"));
+    flow = { ...flow, ...(res.flow || {}) };
+    render();
+  } catch (e) {
+    fail((e && e.message) || String(e));
+  }
+};
+
+el("consoleOpen").onclick = async () => {
+  el("consoleOpen").disabled = true;
+  try {
+    const res = await chrome.runtime.sendMessage({ action: "openConsole" });
     if (!res || !res.ok) return fail((res && res.error) || t("errNoResponse"));
     flow = { ...flow, ...(res.flow || {}) };
     render();

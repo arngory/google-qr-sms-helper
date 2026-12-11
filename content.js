@@ -137,14 +137,13 @@
     return;
   }
 
-  // On the method-selection and code-entry pages the extension reports where you are and then
-  // keeps its hands off: the phone number and the 6-digit code are yours to enter.
-  if (onAccounts && location.pathname.startsWith("/uplevelingstep/")) {
-    report("selection");
-    return;
-  }
+  // The method chooser. Antigravity (and any other Gemini Code Assist sign-in) drops you here
+  // directly, which is the page the extension used to walk away from. It still never touches the
+  // phone number or the 6-digit code — those are yours — but it will ask Google for the list a
+  // mobile device would be offered, and say whether that changed anything.
+  const isSelectionPage = onAccounts && location.pathname.startsWith("/uplevelingstep/");
 
-  if (!isCloudConsole && !isQrPage) {
+  if (!isCloudConsole && !isQrPage && !isSelectionPage) {
     return;
   }
 
@@ -161,6 +160,7 @@
   }
 
   const panel = document.createElement("div");
+  panel.id = "gqsh-panel";
   panel.style.cssText = "position:fixed;bottom:20px;right:20px;z-index:999999;background:#1a73e8;color:#fff;padding:12px 16px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,0.25);font-family:system-ui,sans-serif;font-size:13px;display:flex;flex-direction:column;gap:8px;min-width:260px;max-width:340px;";
 
   const title = document.createElement("div");
@@ -257,6 +257,14 @@
     btn.textContent = t("btnOpenCloudShell");
     btn.onclick = runCloudShellStep;
     shellTabBtn.style.display = "inline-block";
+  } else if (isSelectionPage) {
+    const methods = listMethods();
+    statusEl.textContent = methods.length
+      ? t("statusSelectionMethods", [String(methods.length)])
+      : t("statusSelectionNoMethods");
+    btn.textContent = t("btnAskForMoreMethods");
+    btn.onclick = askForMoreMethods;
+    copyBtn.style.display = "inline-block";
   } else if (isQrPage) {
     const tl = tlFromPageUrl();
     statusEl.textContent = tl ? t("statusQrWithTl", [tl.slice(0, 12)]) : t("statusQrNoTl");
@@ -282,6 +290,9 @@
       if (isCloudConsole) {
         report("console_open");
         if (armed) runCloudShellStep();
+      } else if (isSelectionPage) {
+        report("selection");
+        describeSelection(Boolean(state.spoofEnabled));
       } else if (isQrPage) {
         report("qr_page");
         // Everything step 2 depends on, in one event: where the TL is, where the continue points,
@@ -650,6 +661,84 @@
         dlog("qr-wait", { waitedMs: res.waitedMs, found: Boolean(res.el) });
         runDowngrade();
       });
+  }
+
+  // ---- the method chooser ------------------------------------------------
+
+  // What is on offer, as the page presents it. Diag redacts the values; a masked phone number
+  // ("•• •• 89") is what distinguishes the two options from each other, so the shapes are kept.
+  function listMethods() {
+    const out = [];
+    const seen = new Set();
+    const nodes = D
+      ? D.deepQueryAll('li, [role="link"], [role="button"], button, a')
+      : Array.from(document.querySelectorAll("li, button, a"));
+    for (const el of nodes) {
+      if (D && !D.isVisible(el)) continue;
+      if (el.closest && el.closest("#gqsh-panel")) continue;
+      const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (!text || text.length > 120 || seen.has(text)) continue;
+      seen.add(text);
+      out.push(D ? D.describeElement(el) : { text });
+    }
+    return out.slice(0, 15);
+  }
+
+  function withXdevice(href) {
+    const out = href
+      .replace(/&idv_xdevice=[^&]*/g, "")
+      .replace(/\?idv_xdevice=[^&]*&/, "?")
+      .replace(/\?idv_xdevice=[^&]*$/, "");
+    return out + (out.includes("?") ? "&" : "?") + "idv_xdevice=1";
+  }
+
+  // Record the offered methods, and when this load is the answer to a retry, say plainly whether
+  // asking as a mobile device changed anything. Nobody online has verified that it still does.
+  function describeSelection(spoofEnabled) {
+    const methods = listMethods();
+    const params = new URLSearchParams(location.search);
+    dlog("selection-methods", {
+      idvXdevice: params.has("idv_xdevice"),
+      spoofEnabled: Boolean(spoofEnabled),
+      tlOnPageUrl: tlFromPageUrl().length,
+      methods
+    });
+
+    let before = null;
+    try {
+      if (sessionStorage.getItem("gqshSelectionRetried") === "1") {
+        before = JSON.parse(sessionStorage.getItem("gqshMethodsBefore") || "null");
+      }
+    } catch (e) {}
+
+    if (before) {
+      const now = methods.map((m) => m.text);
+      const changed = before.length !== now.length || before.some((x, i) => x !== now[i]);
+      dlog("selection-compare", { before, after: now, changed });
+      statusEl.textContent = changed ? t("statusSelectionChanged") : t("statusSelectionUnchanged");
+      btn.disabled = changed ? false : true;
+      copyBtn.style.display = "inline-block";
+      lastError = buildLocalReport("selection-compare", null, { before, after: now, changed });
+      try { sessionStorage.removeItem("gqshSelectionRetried"); } catch (e) {}
+      return;
+    }
+
+    lastError = buildLocalReport("selection-methods", null, { methods });
+    try { sessionStorage.setItem("gqshMethodsBefore", JSON.stringify(methods.map((m) => m.text))); } catch (e) {}
+  }
+
+  // Ask the same page again as a mobile device, which is the only lever the extension has here:
+  // the chooser is rendered server-side from the user agent and idv_xdevice.
+  async function askForMoreMethods() {
+    btn.disabled = true;
+    statusEl.textContent = t("statusAskingForMethods");
+    if (hasRuntime) {
+      await sendToBackground({ action: "setSpoof", enabled: true }).catch(() => {});
+      restoreBtn.style.display = "block";
+    }
+    try { sessionStorage.setItem("gqshSelectionRetried", "1"); } catch (e) {}
+    dlog("selection-retry", {});
+    location.replace(withXdevice(location.href));
   }
 
   // Building the target URL is kept separate so it can also be triggered by hand after an RPC failure.

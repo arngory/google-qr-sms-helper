@@ -60,12 +60,24 @@ test("a fresh install reports an idle, unarmed run", async () => {
   assert.equal(bg.createdTabs.length, 0);
 });
 
-test("startFlow arms the run and opens Cloud Console", async () => {
+test("startFlow arms the run and opens nothing", async () => {
+  // A Gemini Code Assist sign-in hands you the verification page itself; forcing a Cloud Console
+  // tab on every run was noise. Cloud Shell is now an explicit choice.
   const bg = createBackground();
   const res = await bg.send({ action: "startFlow" });
   assert.equal(res.ok, true);
   assert.equal(res.flow.armed, true);
+  assert.equal(res.flow.stage, "idle");
+  assert.deepEqual(bg.createdTabs, []);
+});
+
+test("Cloud Console is opened only when asked for", async () => {
+  const bg = createBackground();
+  await bg.send({ action: "startFlow" });
+  const res = await bg.send({ action: "openConsole" });
+  assert.equal(res.ok, true);
   assert.equal(res.flow.stage, "console_open");
+  assert.equal(res.flow.armed, true, "opening the console must not disturb the run");
   assert.deepEqual(bg.createdTabs.map((t) => t.url), ["https://console.cloud.google.com/"]);
 });
 
@@ -124,16 +136,11 @@ test("the run state survives a recycled service worker, because it lives in sess
   assert.ok(flow.updatedAt > 0);
 });
 
-test("every stage the background can report has popup text in both locales", () => {
+test("every stage the background can report has popup text", () => {
   const en = JSON.parse(fs.readFileSync(path.join(repo, "_locales/en/messages.json"), "utf8"));
-  const zh = JSON.parse(fs.readFileSync(path.join(repo, "_locales/zh_CN/messages.json"), "utf8"));
-  const keys = ["stageIdle", "stageConsoleOpen", "stageAwaitVerify", "stageNoVerify",
+  const keys = ["stageIdle", "stageConsoleOpen", "stageAwaitVerify", "stageNoVerify", "stageNoChallenge",
     "stageQrPage", "stageDowngrading", "stageSelection", "stageError", "stageWaiting"];
-  for (const key of keys) {
-    assert.ok(en[key] && en[key].message, "missing in en: " + key);
-    assert.ok(zh[key] && zh[key].message, "missing in zh_CN: " + key);
-  }
-  assert.deepEqual(Object.keys(en).sort(), Object.keys(zh).sort(), "locales must carry the same keys");
+  for (const key of keys) assert.ok(en[key] && en[key].message, "missing: " + key);
 });
 
 test("without the optional permission nothing is injected into the Cloud Shell frame", async () => {
@@ -175,17 +182,15 @@ test("granting access registers a frame script for shell.cloud.google.com, revok
   assert.equal(registered.length, 0, "revoking must unregister the script");
 });
 
-test("every string the UI asks for exists in both locales", () => {
+test("every string the UI asks for exists in the locale file", () => {
   const en = JSON.parse(fs.readFileSync(path.join(repo, "_locales/en/messages.json"), "utf8"));
-  const zh = JSON.parse(fs.readFileSync(path.join(repo, "_locales/zh_CN/messages.json"), "utf8"));
   const used = new Set();
   for (const file of ["content.js", "popup.js"]) {
     for (const m of source(file).matchAll(/(^|[^A-Za-z0-9_$.])t\("([A-Za-z0-9_]+)"/g)) used.add(m[2]);
   }
   assert.ok(used.size > 30, "the scan found suspiciously few keys: " + used.size);
   for (const key of used) {
-    assert.ok(en[key] && en[key].message, "missing in en: " + key);
-    assert.ok(zh[key] && zh[key].message, "missing in zh_CN: " + key);
+    assert.ok(en[key] && en[key].message, "missing: " + key);
   }
 });
 

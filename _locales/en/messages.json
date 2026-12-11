@@ -1,4 +1,7 @@
 {
+  "btnAskForMoreMethods": {
+    "message": "Ask Google for the mobile option list"
+  },
   "btnCopied": {
     "message": "Copied"
   },
@@ -122,6 +125,9 @@
     "message": "Google QR to SMS Helper",
     "description": "Extension name shown in the browser"
   },
+  "flowBtnOpenConsole": {
+    "message": "Open Cloud Console (only to trigger a check)"
+  },
   "flowBtnStart": {
     "message": "Start guided run"
   },
@@ -132,7 +138,7 @@
     "message": "Guided run"
   },
   "flowHint": {
-    "message": "The guided run opens Cloud Console, brings up the Verify dialog and downgrades the QR page for you. It stops there: you enter the phone number and the code yourself."
+    "message": "Arm the run, then open the page where Google asks you to verify. On the method chooser the extension can ask for the list a phone would be shown; on a QR page it downgrades to the SMS chooser. The phone number and the code are always yours to enter."
   },
   "flowStep1": {
     "message": "Open Cloud Console and trigger Verify"
@@ -250,6 +256,9 @@
   "stageWaiting": {
     "message": "Waiting for the page…"
   },
+  "statusAskingForMethods": {
+    "message": "Asking again as a mobile device…"
+  },
   "statusDetecting": {
     "message": "Detecting the QR code…"
   },
@@ -316,6 +325,18 @@
   },
   "statusRestored": {
     "message": "Desktop environment restored. Reload the page before trying again."
+  },
+  "statusSelectionChanged": {
+    "message": "The options changed after asking as a mobile device. Check whether one of them now sends you a code."
+  },
+  "statusSelectionMethods": {
+    "message": "Google is offering $1 verification options on this page. If none of them is “receive a code”, ask for the list a phone would be shown."
+  },
+  "statusSelectionNoMethods": {
+    "message": "This is the method chooser, but no options could be read from it. Copy the diagnostics so the page can be read properly."
+  },
+  "statusSelectionUnchanged": {
+    "message": "The same options as before. Google is not offering this account anything else here, and nothing in the extension can add one."
   },
   "statusShellFrameBlocked": {
     "message": "The Verify prompt is inside Google's Cloud Shell frame (shell.cloud.google.com), which this extension cannot read yet. Click Verify yourself, grant access to that frame in the popup, or use “Open Cloud Shell in its own tab” below."

@@ -206,10 +206,17 @@ async function reportStage(stage, detail) {
   return writeFlow(patch);
 }
 
+// Arming is all this does. A Gemini Code Assist sign-in hands you the verification page itself,
+// so opening Cloud Console unasked was noise; it is a separate button now for the accounts that
+// still need Cloud Shell to trigger a check.
 async function startFlow() {
-  await writeFlow({ armed: true, stage: "console_open", detail: "" });
-  await chrome.tabs.create({ url: CONSOLE_URL });
+  await writeFlow({ armed: true, stage: "idle", detail: "" });
   return readFlow();
+}
+
+async function openConsole() {
+  await chrome.tabs.create({ url: CONSOLE_URL });
+  return writeFlow({ stage: "console_open", detail: "" });
 }
 
 async function stopFlow() {
@@ -349,6 +356,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.action === "clearDiag") {
     writeDiagEvents([])
       .then(() => sendResponse({ ok: true }))
+      .catch((e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
+    return true;
+  }
+
+  if (msg.action === "openConsole") {
+    openConsole()
+      .then((flow) => sendResponse({ ok: true, flow }))
       .catch((e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
     return true;
   }

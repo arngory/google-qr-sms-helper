@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 打出可直接上传 Release 的扩展压缩包。
-# 用法：bash scripts/build.sh [版本号]   版本号默认取 manifest.json 里的 version
+# Build the extension zip that gets uploaded to a Release.
+# Usage: bash scripts/build.sh [version]   defaults to the version in manifest.json
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -9,7 +9,7 @@ VERSION="${1:-$(node -p "require('./manifest.json').version")}"
 NAME="google-qr-sms-helper-v${VERSION}"
 OUT="dist/${NAME}.zip"
 
-# 只打扩展运行真正需要的文件：测试、构建脚本、CI 配置不进包
+# Only what the extension needs at runtime: tests, build scripts and CI config stay out.
 FILES=(
   manifest.json
   background.js
@@ -24,7 +24,6 @@ FILES=(
   _locales
   LICENSE
   README.md
-  README.en.md
 )
 
 rm -rf dist
@@ -32,5 +31,5 @@ mkdir -p dist
 zip -r -q "$OUT" "${FILES[@]}" -x '*.DS_Store'
 
 echo "built $OUT ($(du -h "$OUT" | cut -f1))"
-# 列目录只是给人看的，没有 unzip 的环境不该让构建失败
+# Listing the archive is for humans; a machine without unzip must not fail the build.
 command -v unzip >/dev/null && unzip -l "$OUT" | tail -n +4 | head -n -2 || true
