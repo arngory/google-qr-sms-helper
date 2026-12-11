@@ -15,6 +15,7 @@ FILES=(
   background.js
   content.js
   qr-core.js
+  diag.js
   ua_spoof.js
   popup.html
   popup.js

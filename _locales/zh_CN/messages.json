@@ -26,7 +26,7 @@
     "message": "终端已打开，但没有出现 Verify 弹窗 —— 这次 Google 可能没要求验证，或该账号已验证过，直接用 Cloud Shell 即可。"
   },
   "statusNoTerminalButton": {
-    "message": "未找到终端按钮，请手动点击右上角的 [>_] 图标。"
+    "message": "等待 30 秒后仍未找到 Cloud Shell 按钮 —— 请自己点击右上角的 [>_] 图标。点下方的「复制错误详情」：报告里列出了本页提供的全部按钮，正是修好选择器所需要的信息。"
   },
   "statusQrWithTl": {
     "message": "已检测到二维码验证页，TL 已从 URL 读取（$TL$…）。",
@@ -263,5 +263,50 @@
   },
   "stageWaiting": {
     "message": "正在等待页面…"
+  },
+  "statusWaitingShell": {
+    "message": "正在等待 Cloud Shell 按钮出现…"
+  },
+  "statusVerifyUnrecognised": {
+    "message": "弹窗出现了，但它的确认按钮不在本扩展的识别列表里 —— 请自己点击 Verify。开启诊断并把报告发来，就能把这个按钮加进去。"
+  },
+  "stageAwaitShell": {
+    "message": "正在等待 Cloud Console 渲染出 Cloud Shell 按钮。"
+  },
+  "diagHeading": {
+    "message": "诊断"
+  },
+  "diagOn": {
+    "message": "正在记录 —— 已捕获 $N$ 条",
+    "placeholders": {
+      "n": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "diagOff": {
+    "message": "未在记录。先开启，复现问题，再复制报告。"
+  },
+  "diagBtnEnable": {
+    "message": "开始记录"
+  },
+  "diagBtnDisable": {
+    "message": "停止记录"
+  },
+  "diagBtnCopy": {
+    "message": "复制报告"
+  },
+  "diagBtnClear": {
+    "message": "清空"
+  },
+  "diagCopied": {
+    "message": "报告已复制"
+  },
+  "diagEmpty": {
+    "message": "还没有记录 —— 请先复现一次问题"
+  },
+  "diagHint": {
+    "message": "报告会列出尝试过哪些选择器、页面实际给出了什么。邮箱、长 token 和查询串在写入前已被去除，但公开发布前请自己再看一眼。"
   }
 }

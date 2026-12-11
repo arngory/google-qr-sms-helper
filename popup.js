@@ -14,6 +14,7 @@ const dot = el("dot");
 const STAGE_STEP = {
   idle: 1,
   console_open: 1,
+  await_shell: 1,
   await_verify: 1,
   no_verify: 1,
   qr_page: 2,
@@ -34,11 +35,14 @@ el("step4").textContent = t("flowStep4");
 stageText.textContent = t("popupReadingState");
 
 let spoofEnabled = false;
+let diagEnabled = false;
+let diagCount = 0;
 let flow = { armed: false, stage: "idle", detail: "" };
 
 function describeStage(f) {
   switch (f.stage) {
     case "console_open": return t("stageConsoleOpen");
+    case "await_shell": return t("stageAwaitShell");
     case "await_verify": return t("stageAwaitVerify");
     case "no_verify": return t("stageNoVerify");
     case "qr_page": return t("stageQrPage");
@@ -62,6 +66,13 @@ function render() {
   flowToggle.textContent = flow.armed ? t("flowBtnStop") : t("flowBtnStart");
   flowToggle.disabled = false;
 
+  el("diagDot").classList.toggle("on", diagEnabled);
+  el("diagLabel").textContent = diagEnabled ? t("diagOn", [String(diagCount)]) : t("diagOff");
+  el("diagToggle").textContent = diagEnabled ? t("diagBtnDisable") : t("diagBtnEnable");
+  el("diagToggle").disabled = false;
+  el("diagCopy").disabled = diagCount === 0;
+  el("diagClear").disabled = diagCount === 0;
+
   dot.classList.toggle("on", spoofEnabled);
   label.textContent = spoofEnabled ? t("popupSpoofOn") : t("popupSpoofOff");
   spoofToggle.textContent = spoofEnabled ? t("popupBtnSpoofOff") : t("popupBtnSpoofOn");
@@ -79,6 +90,8 @@ async function refresh() {
     const res = await chrome.runtime.sendMessage({ action: "getState" });
     if (!res || !res.ok) return fail((res && res.error) || t("errNoResponse"));
     spoofEnabled = Boolean(res.spoofEnabled);
+    diagEnabled = Boolean(res.diagEnabled);
+    diagCount = res.diagCount || 0;
     flow = { ...flow, ...(res.flow || {}) };
     render();
   } catch (e) {
@@ -104,6 +117,48 @@ spoofToggle.onclick = async () => {
     const res = await chrome.runtime.sendMessage({ action: "setSpoof", enabled: !spoofEnabled });
     if (!res || !res.ok) return fail((res && res.error) || t("errNoResponse"));
     spoofEnabled = Boolean(res.spoofEnabled);
+    render();
+  } catch (e) {
+    fail((e && e.message) || String(e));
+  }
+};
+
+el("diagHeading").textContent = t("diagHeading");
+el("diagHint").textContent = t("diagHint");
+
+el("diagToggle").onclick = async () => {
+  el("diagToggle").disabled = true;
+  try {
+    const res = await chrome.runtime.sendMessage({ action: "setDiag", enabled: !diagEnabled });
+    if (!res || !res.ok) return fail((res && res.error) || t("errNoResponse"));
+    diagEnabled = Boolean(res.diagEnabled);
+    if (!diagEnabled) diagCount = 0;
+    render();
+  } catch (e) {
+    fail((e && e.message) || String(e));
+  }
+};
+
+// The report is one JSON document: easier to paste into an issue than a screenshot of a panel.
+el("diagCopy").onclick = async () => {
+  try {
+    const res = await chrome.runtime.sendMessage({ action: "getDiagReport" });
+    if (!res || !res.ok) return fail((res && res.error) || t("errNoResponse"));
+    if (!res.report.eventCount) {
+      el("diagLabel").textContent = t("diagEmpty");
+      return;
+    }
+    await navigator.clipboard.writeText(JSON.stringify(res.report, null, 2));
+    el("diagLabel").textContent = t("diagCopied");
+  } catch (e) {
+    fail((e && e.message) || String(e));
+  }
+};
+
+el("diagClear").onclick = async () => {
+  try {
+    await chrome.runtime.sendMessage({ action: "clearDiag" });
+    diagCount = 0;
     render();
   } catch (e) {
     fail((e && e.message) || String(e));

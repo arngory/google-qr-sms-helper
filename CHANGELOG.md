@@ -2,6 +2,32 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.2.2] - 2026-12-11
+
+### 修复
+- **第 1 步在真实 Cloud Console 上找不到 `[>_]` 终端按钮**（v1.2.1 的实际故障）。
+  Cloud Console 是 SPA：`document_idle` 时顶栏往往还没渲染出来，而 v1.2.1 只查询一次就放弃。
+  现在改为用 `MutationObserver` **最多等 30 秒**，并且：
+  - 遍历 **open shadow root**（Angular Material 的按钮藏在影子树里，旧选择器根本看不到）；
+  - 10 个选择器 + 一轮属性扫描（`aria-label` / `title` / `mattooltip` / `id` / `data-testid` 含 cloud shell / 终端字样）；
+  - 找到终端按钮后再等最多 20 秒等 Verify 弹窗，并识别**本地化的 Verify 文案**
+    （验证 / 확인 / Подтвердить / vérifier / verificar / bestätigen …）；
+  - 弹窗里认不出按钮时**不再盲点第一个按钮**，而是如实报错。
+
+### 新增
+- **诊断记录**（`diag.js`）：弹窗里「Diagnostics → Start recording」开始记录，复现问题后点
+  「Copy report」把 JSON 复制到剪贴板。报告里包含失败时**页面上每一个可点控件的清单**
+  （标签名、`aria-label`、`title`、`data-*`、可见性、裁剪到 80 字的文本）、iframe 列表、
+  等待耗时和每一次匹配尝试 —— 这正是写对选择器所需要的信息。
+- 第 1 步失败时，页面内面板也会出现「复制错误详情」，**不开记录也能拿到同一份控件清单**。
+- `tests/diag.test.cjs`，总计 62 项测试。
+
+### 安全
+- 诊断数据在**离开页面之前**就地脱敏：邮箱 → `<email>`、32 位以上的 token 串 → `<token>`、
+  8 位以上连续数字 → `<digits>`；只记录 URL 的 **path**，不记录 query string（TL/plt 都在 query 里）。
+  递归深度上限 6，事件上限 300 条。浏览器端已实测确认报告里不含邮箱与长数字。
+- 诊断默认**关闭**，状态存在 `chrome.storage.session`（关闭浏览器即失效），不新增任何权限、不发任何网络请求。
+
 ## [1.2.1] - 2026-12-11
 
 ### 新增

@@ -164,6 +164,69 @@ async function stopFlow() {
 }
 
 // ---------------------------------------------------------------------------
+// Diagnostics
+//
+// This flow cannot be reproduced without a real Google account, so when a step fails on someone
+// else's machine the only way to fix the logic is to see what their page actually offered.
+// Recording is opt-in, bounded, and the content script redacts each entry before sending it.
+// ---------------------------------------------------------------------------
+const MAX_DIAG_EVENTS = 300;
+
+async function readDiagEnabled() {
+  if (typeof chrome === "undefined" || !chrome.storage || !chrome.storage.local) return false;
+  const res = await chrome.storage.local.get("diagEnabled");
+  return Boolean(res && res.diagEnabled);
+}
+
+async function readDiagEvents() {
+  if (typeof chrome === "undefined" || !chrome.storage || !chrome.storage.session) return [];
+  const res = await chrome.storage.session.get("diagEvents");
+  return (res && res.diagEvents) || [];
+}
+
+async function writeDiagEvents(events) {
+  if (typeof chrome === "undefined" || !chrome.storage || !chrome.storage.session) return;
+  await chrome.storage.session.set({ diagEvents: events.slice(-MAX_DIAG_EVENTS) });
+}
+
+async function setDiagEnabled(enabled) {
+  const next = Boolean(enabled);
+  if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+    await chrome.storage.local.set({ diagEnabled: next });
+  }
+  if (!next) await writeDiagEvents([]);
+  return next;
+}
+
+// Entries arrive one at a time and are appended in order, oldest dropped first.
+let diagQueue = Promise.resolve();
+function appendDiagEvent(entry) {
+  diagQueue = diagQueue.then(async () => {
+    if (!(await readDiagEnabled())) return;
+    const events = await readDiagEvents();
+    events.push(entry);
+    await writeDiagEvents(events);
+  }).catch(() => {});
+  return diagQueue;
+}
+
+async function buildDiagReport() {
+  const [events, flow, spoofEnabled] = await Promise.all([readDiagEvents(), readFlow(), readSavedSpoofState()]);
+  const manifest = (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.getManifest)
+    ? chrome.runtime.getManifest()
+    : { version: "unknown" };
+  return {
+    extensionVersion: manifest.version,
+    generatedAt: new Date().toISOString(),
+    userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
+    flow,
+    spoofEnabled,
+    eventCount: events.length,
+    events
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Short links are cross-origin, so the service worker expands them when the page cannot
 // ---------------------------------------------------------------------------
 let STAGE = "init";
@@ -193,8 +256,37 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.action === "getState") {
-    Promise.all([readSavedSpoofState(), readFlow()])
-      .then(([spoofEnabled, flow]) => sendResponse({ ok: true, spoofEnabled, flow }))
+    Promise.all([readSavedSpoofState(), readFlow(), readDiagEnabled(), readDiagEvents()])
+      .then(([spoofEnabled, flow, diagEnabled, events]) =>
+        sendResponse({ ok: true, spoofEnabled, flow, diagEnabled, diagCount: events.length }))
+      .catch((e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
+    return true;
+  }
+
+  if (msg.action === "setDiag") {
+    setDiagEnabled(msg.enabled)
+      .then((diagEnabled) => sendResponse({ ok: true, diagEnabled }))
+      .catch((e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
+    return true;
+  }
+
+  if (msg.action === "diagEvent") {
+    appendDiagEvent(msg.entry)
+      .then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
+  if (msg.action === "getDiagReport") {
+    buildDiagReport()
+      .then((report) => sendResponse({ ok: true, report }))
+      .catch((e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
+    return true;
+  }
+
+  if (msg.action === "clearDiag") {
+    writeDiagEvents([])
+      .then(() => sendResponse({ ok: true }))
       .catch((e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
     return true;
   }

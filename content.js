@@ -1,5 +1,6 @@
 (() => {
   const hasRuntime = typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage;
+  const D = (typeof Diag === "object" && Diag) ? Diag : null;
 
   // Localised string. Falls back to the key so a missing entry is obvious rather than blank.
   function t(key, subs) {
@@ -23,6 +24,14 @@
   function report(stage, detail) {
     if (!hasRuntime) return Promise.resolve(null);
     return sendToBackground({ action: "reportStage", stage, detail }).catch(() => null);
+  }
+
+  // Record a step for the diagnostics report, and ship it to the service worker so the popup can
+  // hand the whole run over as one document. Diag already redacted the payload.
+  function dlog(event, data) {
+    if (!D) return;
+    const entry = D.log(event, data);
+    if (entry && hasRuntime) sendToBackground({ action: "diagEvent", entry }).catch(() => {});
   }
 
   const isCloudConsole = location.hostname === "console.cloud.google.com";
@@ -128,11 +137,13 @@
   if (hasRuntime) {
     chrome.runtime.sendMessage({ action: "getState" }).then((state) => {
       if (!state || !state.ok) return;
+      if (D) D.setEnabled(Boolean(state.diagEnabled));
       if (state.spoofEnabled) restoreBtn.style.display = "block";
       const armed = state.flow && state.flow.armed;
+      dlog("page-ready", { page: D && D.page(), armed: Boolean(armed) });
       if (isCloudConsole) {
-        report(armed ? "console_open" : "console_open");
-        if (armed) setTimeout(runCloudShellStep, 1200);
+        report("console_open");
+        if (armed) runCloudShellStep();
       } else if (isQrPage) {
         report("qr_page");
         if (armed) waitForQrThenDowngrade();
@@ -141,54 +152,176 @@
   }
 
   // ---- step 1: Cloud Shell -> Verify ------------------------------------
-  function runCloudShellStep() {
+  //
+  // Cloud Console is a single-page app: at document_idle the top bar usually does not exist yet,
+  // and parts of it can sit inside shadow roots. v1.2.1 queried once and gave up, which is why it
+  // reported "could not find the terminal button" on a page that plainly has one. Now every
+  // strategy is retried until the element appears or the timeout runs out, and each attempt is
+  // recorded so a failure says which selectors the real page did not match.
+  const SHELL_SELECTORS = [
+    'button[aria-label*="Cloud Shell" i]',
+    '[mattooltip*="Cloud Shell" i]',
+    '[title*="Cloud Shell" i]',
+    '[aria-label*="cloudshell" i]',
+    '[id*="cloudshell" i]',
+    '[data-testid*="cloud-shell" i]',
+    '[data-testid*="cloudshell" i]',
+    'button[aria-label*="Shell" i]',
+    'button[aria-label*="terminal" i]',
+    '[aria-label*="terminal" i]'
+  ];
+
+  // Last resort, language independent: anything whose attributes mention cloud shell at all.
+  function shellByAttribute() {
+    if (!D) return null;
+    for (const el of D.deepQueryAll("button, [role=\"button\"], a")) {
+      if (!el.attributes) continue;
+      for (const a of Array.from(el.attributes)) {
+        const v = (a.value || "").toLowerCase().replace(/[\s_-]/g, "");
+        if (v.includes("cloudshell") && D.isVisible(el)) return el;
+      }
+    }
+    return null;
+  }
+
+  function findShellButton() {
+    for (const selector of SHELL_SELECTORS) {
+      const el = D ? D.deepQuery(selector) : document.querySelector(selector);
+      if (el && (!D || D.isVisible(el))) {
+        findShellButton.matchedBy = selector;
+        return el;
+      }
+    }
+    const byAttr = shellByAttribute();
+    if (byAttr) {
+      findShellButton.matchedBy = "attribute scan: cloudshell";
+      return byAttr;
+    }
+    return null;
+  }
+
+  // "Verify" is the English label; the console follows the account language. Only an explicit,
+  // known word is ever clicked — an unknown dialog button is reported, never pressed.
+  const VERIFY_WORDS = [
+    "verify", "verification", "подтвердить", "проверить", "验证", "確認", "확인",
+    "verificar", "vérifier", "verifizieren", "bestätigen", "verifica", "doğrula", "zweryfikuj"
+  ];
+
+  function verifyCandidates() {
+    const scope = D
+      ? D.deepQueryAll('[role="dialog"], mat-dialog-container, .cdk-overlay-container, .mat-mdc-dialog-container')
+      : Array.from(document.querySelectorAll('[role="dialog"]'));
+    const buttons = [];
+    const collect = (root) => {
+      const found = D ? D.deepQueryAll('button, a[role="button"], [role="button"]', root)
+                      : Array.from(root.querySelectorAll("button, a"));
+      for (const b of found) if (!buttons.includes(b)) buttons.push(b);
+    };
+    for (const s of scope) collect(s);
+    // Older consoles render the prompt inline rather than in a dialog.
+    if (!buttons.length) collect(document);
+    return buttons;
+  }
+
+  function findVerifyButton() {
+    for (const b of verifyCandidates()) {
+      const text = (b.textContent || "").trim().toLowerCase();
+      if (!text || text.length > 30) continue;
+      if (VERIFY_WORDS.some((w) => text === w || text.startsWith(w))) {
+        if (!D || D.isVisible(b)) return b;
+      }
+    }
+    return null;
+  }
+
+  async function runCloudShellStep() {
     if (started) return;
     started = true;
-    const shellBtn = document.querySelector('button[aria-label*="Cloud Shell"], button[mattooltip*="Cloud Shell"], [id*="cloudshell"]');
-    if (!shellBtn) {
+    btn.disabled = true;
+    statusEl.textContent = t("statusWaitingShell");
+    report("await_shell");
+    dlog("shell-search-start", { selectors: SHELL_SELECTORS });
+
+    const shell = await (D
+      ? D.waitFor(findShellButton, { timeout: 30000, every: 500 })
+      : Promise.resolve({ el: findShellButton(), waitedMs: 0 }));
+
+    if (!shell.el) {
+      // This is the failure we cannot reproduce without an account, so capture the page here.
+      const snap = D ? D.collect("cloud-shell-not-found") : null;
+      dlog("shell-not-found", { waitedMs: shell.waitedMs, snapshot: snap });
       statusEl.textContent = t("statusNoTerminalButton");
+      lastError = buildLocalReport("cloud-shell-not-found", snap);
+      copyBtn.style.display = "inline-block";
       report("error", t("statusNoTerminalButton"));
+      btn.disabled = false;
       started = false;
       return;
     }
-    shellBtn.click();
+
+    dlog("shell-found", {
+      matchedBy: findShellButton.matchedBy,
+      waitedMs: shell.waitedMs,
+      element: D && D.describeElement(shell.el)
+    });
+    shell.el.click();
     statusEl.textContent = t("statusTerminalClicked");
     report("await_verify");
 
-    // The Verify dialog is rendered asynchronously; poll instead of guessing one delay.
-    let waited = 0;
-    const tick = setInterval(() => {
-      waited += 500;
-      const verifyBtn = Array.from(document.querySelectorAll("button, a"))
-        .find((b) => b.textContent.trim() === "Verify");
-      if (verifyBtn) {
-        clearInterval(tick);
-        verifyBtn.click();
-        statusEl.textContent = t("statusVerifyClicked");
-        return;
-      }
-      if (waited >= 12000) {
-        clearInterval(tick);
-        statusEl.textContent = t("statusNoVerifyDialog");
-        report("no_verify", t("statusNoVerifyDialog"));
-        started = false;
-      }
-    }, 500);
+    const verify = await (D
+      ? D.waitFor(findVerifyButton, { timeout: 20000, every: 500 })
+      : Promise.resolve({ el: findVerifyButton(), waitedMs: 0 }));
+
+    if (!verify.el) {
+      const candidates = verifyCandidates()
+        .map((b) => (D ? D.describeElement(b) : { text: (b.textContent || "").trim() }))
+        .slice(0, 20);
+      const snap = D ? D.collect("verify-not-found") : null;
+      dlog("verify-not-found", { waitedMs: verify.waitedMs, candidates, snapshot: snap });
+      // Either Google is not asking for verification, or the button is worded in a language the
+      // list above does not cover. Both are reported rather than guessed at with a blind click.
+      const message = candidates.length ? t("statusVerifyUnrecognised") : t("statusNoVerifyDialog");
+      statusEl.textContent = message;
+      lastError = buildLocalReport("verify-not-found", snap, { candidates });
+      copyBtn.style.display = "inline-block";
+      report("no_verify", message);
+      btn.disabled = false;
+      started = false;
+      return;
+    }
+
+    dlog("verify-found", { waitedMs: verify.waitedMs, element: D && D.describeElement(verify.el) });
+    verify.el.click();
+    statusEl.textContent = t("statusVerifyClicked");
+  }
+
+  // A report the user can paste even when the popup is not open.
+  function buildLocalReport(reason, snapshot, extra) {
+    try {
+      return JSON.stringify({
+        reason,
+        version: version.trim(),
+        page: D && D.page(),
+        snapshot,
+        ...(extra || {}),
+        events: D ? D.events() : []
+      }, null, 2);
+    } catch (e) {
+      return reason;
+    }
   }
 
   // ---- step 2: the QR page ----------------------------------------------
   // The QR image and its link appear after the page settles, so wait for one before acting.
   function waitForQrThenDowngrade() {
-    let waited = 0;
-    const tick = setInterval(() => {
-      waited += 700;
-      const found = QRCore.findQrUrl(document.body.innerText) ||
-        QRCore.findQrUrl(document.documentElement.innerHTML);
-      if (found || waited >= 20000) {
-        clearInterval(tick);
+    const find = () => QRCore.findQrUrl(document.body.innerText) ||
+      QRCore.findQrUrl(document.documentElement.innerHTML);
+    if (!D) { runDowngrade(); return; }
+    D.waitFor(() => (find() ? document.documentElement : null), { timeout: 20000, every: 700 })
+      .then((res) => {
+        dlog("qr-wait", { waitedMs: res.waitedMs, found: Boolean(res.el) });
         runDowngrade();
-      }
-    }, 700);
+      });
   }
 
   // Building the target URL is kept separate so it can also be triggered by hand after an RPC failure.
@@ -250,6 +383,7 @@
     const lateUrl = QRCore.findQrUrl(document.body.innerText) ||
       QRCore.findQrUrl(document.documentElement.innerHTML);
     if (lateUrl) return lateUrl;
+    dlog("qr-not-found", { hasBarcodeDetector: typeof window.BarcodeDetector === "function", decodeError });
     throw new Error(t("errNoQrFound", [decodeError ? t("errNativeDecodeFailed", [decodeError]) : ""]));
   }
 
@@ -316,8 +450,10 @@
           res = await QRCore.downgrade(qrUrl, (s) => {
             statusEl.textContent = t("statusStage", [s]);
             report("downgrading", s);
+            dlog("downgrade-stage", { stage: s });
           }, { tlFromPage });
         } catch (inlineErr) {
+          dlog("downgrade-inline-failed", { error: inlineErr.message });
           try {
             res = await sendToBackground({ action: "downgradeQr", qrUrl, tlFromPage });
             if (!res || !res.ok) throw new Error((res && res.error) || t("errNoResponse"));
@@ -334,6 +470,10 @@
       }
 
       const downgraded = res.downgraded || QRCore.isDowngraded(res.ydResp);
+      dlog("downgrade-result", {
+        downgraded, modStatus: res.modStatus, initOk: res.initOk,
+        initErrors: res.initErrors, tlFrom: res.tlFrom, pltFrom: res.pltFrom, rpcId: res.rpcId
+      });
       if (!downgraded) {
         if (hasRuntime) {
           await sendToBackground({ action: "setSpoof", enabled: false }).catch(() => {});
@@ -362,6 +502,7 @@
         restoreBtn.style.display = "none";
       }
       const message = (e && e.message) || String(e);
+      dlog("downgrade-failed", { error: message });
       statusEl.textContent = "❌ " + message;
       showDiagnostics(message + "\n" +
         (e && e.detail ? JSON.stringify(e.detail) + "\n" : "") + ((e && e.stack) || ""));

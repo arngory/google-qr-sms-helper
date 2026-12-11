@@ -28,7 +28,7 @@
     "message": "The terminal opened but no Verify dialog appeared — Google may not be asking for verification this time, or this account is already verified. Just use Cloud Shell."
   },
   "statusNoTerminalButton": {
-    "message": "Could not find the terminal button; please click the [>_] icon in the top-right corner yourself."
+    "message": "Could not find the Cloud Shell button after waiting 30s — click the [>_] icon in the top-right corner yourself. Press “Copy error details” below: the report lists every button this page offered, which is what the selector needs to be fixed."
   },
   "statusQrWithTl": {
     "message": "QR verification page detected, TL read from the URL ($TL$…).",
@@ -265,5 +265,50 @@
   },
   "stageWaiting": {
     "message": "Waiting for the page…"
+  },
+  "statusWaitingShell": {
+    "message": "Waiting for the Cloud Shell button to appear…"
+  },
+  "statusVerifyUnrecognised": {
+    "message": "A dialog appeared but its confirm button is not one this extension recognises — click Verify yourself. Turn on diagnostics and send the report so the button can be added."
+  },
+  "stageAwaitShell": {
+    "message": "Waiting for Cloud Console to render the Cloud Shell button."
+  },
+  "diagHeading": {
+    "message": "Diagnostics"
+  },
+  "diagOn": {
+    "message": "Recording is ON — $N$ events captured",
+    "placeholders": {
+      "n": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "diagOff": {
+    "message": "Recording is OFF. Turn it on, reproduce the problem, then copy the report."
+  },
+  "diagBtnEnable": {
+    "message": "Start recording"
+  },
+  "diagBtnDisable": {
+    "message": "Stop recording"
+  },
+  "diagBtnCopy": {
+    "message": "Copy report"
+  },
+  "diagBtnClear": {
+    "message": "Clear"
+  },
+  "diagCopied": {
+    "message": "Report copied"
+  },
+  "diagEmpty": {
+    "message": "Nothing recorded yet — reproduce the problem first"
+  },
+  "diagHint": {
+    "message": "The report lists which selectors were tried and what the page offered instead. Email addresses, long tokens and query strings are removed before anything is stored, but read it once before posting it in public."
   }
 }

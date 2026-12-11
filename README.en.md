@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Manifest-V3-1a73e8?style=flat-square&logo=googlechrome&logoColor=white" alt="Manifest V3" />
-  <img src="https://img.shields.io/badge/Version-1.2.1-34a853?style=flat-square" alt="Version 1.2.1" />
+  <img src="https://img.shields.io/badge/Version-1.2.2-34a853?style=flat-square" alt="Version 1.2.2" />
   <img src="https://img.shields.io/badge/License-MIT-fbbc04?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/badge/Platform-Chrome%20%7C%20Edge%20%7C%20Brave-ea4335?style=flat-square" alt="Platform" />
 </p>
@@ -40,7 +40,7 @@ This extension **does not bypass verification itself**. It only asks Google to s
 ## 📦 1. Installation
 
 ### Option 1: Download the release archive (recommended)
-1. Go to the **[Releases page](https://github.com/arngory/google-qr-sms-helper/releases/latest)**, download `google-qr-sms-helper-v1.2.1.zip`, and extract it to a local folder.
+1. Go to the **[Releases page](https://github.com/arngory/google-qr-sms-helper/releases/latest)**, download `google-qr-sms-helper-v1.2.2.zip`, and extract it to a local folder.
 2. Open Chrome / Edge / Brave and go to `chrome://extensions/`.
 3. Turn on **Developer mode** (top-right).
 4. Click **Load unpacked** (top-left) and select the folder you extracted.
@@ -118,6 +118,20 @@ When verification is finished, open the popup again and click **Restore desktop 
 
 ## ❓ 3. FAQ & troubleshooting
 
+### Q0: "Could not find the Cloud Shell button after waiting 30s"
+This was the most common failure in v1.2.1, and v1.2.2 rewrote Step 1 for it (SPA wait, shadow-DOM traversal,
+attribute scan — see the CHANGELOG). If it still fails on your console:
+
+1. Click **"Copy error details"** in the in-page panel, or open **Diagnostics → Start recording** in the popup,
+   reproduce the failure, then click **Copy report**;
+2. Paste the JSON into an issue. It contains the `aria-label` / `title` / `data-*` / text of **every clickable
+   control on the page** at the moment of failure, which is enough to write the correct selector;
+3. The report is redacted in-page before it leaves the tab (emails, tokens and long digit runs replaced, URLs
+   reduced to their path), so it is safe to paste — though skimming it yourself first is never a bad habit.
+
+In the meantime, clicking `[>_]` → `Verify` by hand works just as well; the extension picks the flow back up on
+the QR page.
+
 ### Q1: "验证页缺少 SNlM0e / Qzxixc / TL" (the verification page is missing these tokens)
 The most frequent upstream error ([#87](https://github.com/havenicec/google-qr-sms-helper/issues/87), [#91](https://github.com/havenicec/google-qr-sms-helper/issues/91), [#97](https://github.com/havenicec/google-qr-sms-helper/issues/97), [#101](https://github.com/havenicec/google-qr-sms-helper/issues/101)). v1.1.0 recognised only one page layout and broke whenever Google changed it. v1.2.0 resolves TL in this order:
 
@@ -192,14 +206,16 @@ google-qr-sms-helper/
 │   ├── compat.test.cjs            # QR extraction / short links / timeouts
 │   ├── local-fixes.test.cjs       # Same-origin short links / HTML entities
 │   ├── protocol.test.cjs          # TL / plt / RPC id / error codes / URL validation
-│   └── flow.test.cjs              # Guided-run state machine
+│   ├── flow.test.cjs              # Guided-run state machine
+│   └── diag.test.cjs              # Diagnostics redaction / inventory / waiting
 ├── _locales/                      # UI translations: en (default) / zh_CN
 ├── manifest.json                  # Chrome Extension Manifest V3
 ├── qr-core.js                     # Shared core: token extraction + RPC chain
+├── diag.js                        # Diagnostics: control inventory + waiting + in-page redaction
 ├── background.js                  # DNR header rule switch + cross-origin short-link fallback
 ├── content.js                     # Floating panel + QR detection + redirect
 ├── ua_spoof.js                    # Main-world navigator alignment (downgrade flow only)
-├── popup.html / popup.js          # Toolbar popup: guided-run checklist + UA switch
+├── popup.html / popup.js          # Toolbar popup: checklist + UA switch + diagnostics
 ├── CHANGELOG.md
 └── LICENSE                        # MIT
 ```
@@ -233,7 +249,7 @@ v1.2.0 merges community pull requests that were **opened upstream but never merg
 | [#94](https://github.com/havenicec/google-qr-sms-helper/pull/94) | Read TL from the page URL, dynamic RPC ID, separate `plt`/`TL`, `f.sid`/`bl`, error-code semantics, manual jump and copyable diagnostics |
 
 This fork additionally adds extension icons and a toolbar popup, the guided run, UI translations
-(English by default, Chinese available), 50 tests, a build script and a release workflow, plus the
+(English by default, Chinese available), 62 tests, a build script and a release workflow, plus the
 risk notice above.
 
 **Hardening in v1.2.1:**
